@@ -386,7 +386,11 @@ pub enum ConfigAction {
 #[derive(Debug, Subcommand)]
 pub enum DaemonAction {
     /// Run the daemon in the foreground (for systemd or Docker).
-    Run,
+    Run {
+        /// Internal log file path used when spawned detached on Windows.
+        #[arg(long, hide = true)]
+        log_file: Option<PathBuf>,
+    },
     /// Start the daemon in the background.
     Start,
     /// Gracefully stop the running daemon.

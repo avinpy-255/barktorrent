@@ -1,10 +1,14 @@
 //! Command-line and interactive TUI entry point for Bark Torrent (`bark`).
 
-#![forbid(unsafe_code)]
+// SEC-13: unsafe is forbidden everywhere except the dedicated Windows detached-process module.
+#![cfg_attr(not(windows), forbid(unsafe_code))]
+#![cfg_attr(windows, deny(unsafe_code))]
 
 mod client;
 mod commands;
 mod output;
+#[cfg(windows)]
+mod win_spawn;
 
 use std::io::Read;
 use std::path::Path;
@@ -50,7 +54,13 @@ fn build_version_json() -> VersionOutput {
     }
 }
 
-fn init_logging(verbose: u8, quiet: bool, is_daemon_run: bool, cfg: &Config) {
+fn init_logging(
+    verbose: u8,
+    quiet: bool,
+    is_daemon_run: bool,
+    log_file: Option<&Path>,
+    cfg: &Config,
+) {
     let default_level = if quiet {
         "error"
     } else {
@@ -70,6 +80,24 @@ fn init_logging(verbose: u8, quiet: bool, is_daemon_run: bool, cfg: &Config) {
 
     let filter =
         EnvFilter::try_from_env("BARK_LOG").unwrap_or_else(|_| EnvFilter::new(default_level));
+
+    if let Some(path) = log_file {
+        if let Some(parent) = path.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        if let Ok(file) = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(path)
+        {
+            let _ = tracing_subscriber::fmt()
+                .with_env_filter(filter)
+                .with_ansi(false)
+                .with_writer(std::sync::Mutex::new(file))
+                .try_init();
+            return;
+        }
+    }
 
     let _ = tracing_subscriber::fmt()
         .with_env_filter(filter)
@@ -119,12 +147,13 @@ async fn run(cli: Cli) -> u8 {
         }
     };
 
-    let is_daemon_run = matches!(
-        cli.command,
+    let daemon_log_file = match &cli.command {
         Some(Command::Daemon {
-            action: DaemonAction::Run
-        })
-    );
+            action: DaemonAction::Run { log_file },
+        }) => Some(log_file.clone()),
+        _ => None,
+    };
+    let is_daemon_run = daemon_log_file.is_some();
 
     // Load config (except `config validate` and `config path` which handle errors explicitly).
     let (config, cfg_warnings) = match Config::load(&paths.config_file) {
@@ -155,7 +184,13 @@ async fn run(cli: Cli) -> u8 {
         }
     };
 
-    init_logging(cli.verbose, cli.quiet, is_daemon_run, &config);
+    init_logging(
+        cli.verbose,
+        cli.quiet,
+        is_daemon_run,
+        daemon_log_file.as_ref().and_then(|o| o.as_deref()),
+        &config,
+    );
     for w in &cfg_warnings {
         if !cli.json && !cli.quiet {
             eprintln!("warning: {w}");
@@ -901,7 +936,7 @@ async fn handle_daemon(
     socket_override: Option<&Path>,
 ) -> Result<u8, CliError> {
     match action {
-        DaemonAction::Run => {
+        DaemonAction::Run { .. } => {
             bark_daemon::run_daemon(paths.clone(), config.clone())
                 .await
                 .map_err(CliError::from_core)?;

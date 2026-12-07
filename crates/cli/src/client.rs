@@ -1,6 +1,7 @@
 //! Client transport wrapper (`Daemon` IPC with auto-start vs `--embedded` in-process `Session`).
 
 use std::path::{Path, PathBuf};
+#[cfg(not(windows))]
 use std::process::Stdio;
 use std::time::Duration;
 
@@ -512,52 +513,77 @@ pub fn spawn_detached_daemon(
     })?;
 
     paths.ensure_dirs().map_err(CliError::from_core)?;
-    let log_file = std::fs::OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(paths.log_dir.join("daemon.log"))
-        .ok();
+    let log_path = paths.log_dir.join("daemon.log");
 
-    let mut cmd = std::process::Command::new(exe);
     #[cfg(windows)]
     {
-        use std::os::windows::process::CommandExt;
-        // CREATE_NEW_PROCESS_GROUP (0x00000200) | CREATE_NO_WINDOW (0x08000000)
-        cmd.creation_flags(0x0000_0200 | 0x0800_0000);
+        let mut args: Vec<std::ffi::OsString> = Vec::new();
+        if let Some(cfg) = config_override {
+            args.push("--config".into());
+            args.push(cfg.as_os_str().to_os_string());
+        }
+        if let Some(sock) = socket_override {
+            args.push("--socket".into());
+            args.push(sock.as_os_str().to_os_string());
+        }
+        args.push("daemon".into());
+        args.push("run".into());
+        args.push("--log-file".into());
+        args.push(log_path.as_os_str().to_os_string());
+
+        crate::win_spawn::spawn_detached(&exe, &args).map_err(|e| {
+            CliError::simple(
+                ErrorCode::DaemonUnavailable,
+                format!("failed to spawn background daemon: {e}"),
+                None,
+            )
+        })?;
+        return Ok(());
     }
-    if let Some(cfg) = config_override {
-        cmd.arg("--config").arg(cfg);
-    }
-    if let Some(sock) = socket_override {
-        cmd.arg("--socket").arg(sock);
-    }
-    cmd.arg("daemon").arg("run");
-    cmd.stdin(Stdio::null());
-    match log_file {
-        Some(f) => {
-            let err_f = f.try_clone().ok();
-            cmd.stdout(Stdio::from(f));
-            if let Some(ef) = err_f {
-                cmd.stderr(Stdio::from(ef));
-            } else {
+
+    #[cfg(not(windows))]
+    {
+        let log_file = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(log_path)
+            .ok();
+
+        let mut cmd = std::process::Command::new(exe);
+        if let Some(cfg) = config_override {
+            cmd.arg("--config").arg(cfg);
+        }
+        if let Some(sock) = socket_override {
+            cmd.arg("--socket").arg(sock);
+        }
+        cmd.arg("daemon").arg("run");
+        cmd.stdin(Stdio::null());
+        match log_file {
+            Some(f) => {
+                let err_f = f.try_clone().ok();
+                cmd.stdout(Stdio::from(f));
+                if let Some(ef) = err_f {
+                    cmd.stderr(Stdio::from(ef));
+                } else {
+                    cmd.stderr(Stdio::null());
+                }
+            }
+            None => {
+                cmd.stdout(Stdio::null());
                 cmd.stderr(Stdio::null());
             }
         }
-        None => {
-            cmd.stdout(Stdio::null());
-            cmd.stderr(Stdio::null());
-        }
+
+        cmd.spawn().map_err(|e| {
+            CliError::simple(
+                ErrorCode::DaemonUnavailable,
+                format!("failed to spawn background daemon: {e}"),
+                None,
+            )
+        })?;
+
+        Ok(())
     }
-
-    cmd.spawn().map_err(|e| {
-        CliError::simple(
-            ErrorCode::DaemonUnavailable,
-            format!("failed to spawn background daemon: {e}"),
-            None,
-        )
-    })?;
-
-    Ok(())
 }
 
 /// Parses a `priority` CLI string (`skip`, `low`, `normal`, `high`).
