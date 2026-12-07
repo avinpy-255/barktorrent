@@ -6,47 +6,39 @@
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]
 
-use std::path::PathBuf;
+pub mod config;
+pub mod paths;
+pub mod sanitize;
+pub mod store;
+pub mod types;
+pub mod units;
+
 use thiserror::Error;
+
+pub use config::{Config, ConfigSetOutcome, LoadedConfig};
+pub use paths::{expand_tilde, shorten_home, AppPaths};
+pub use sanitize::{
+    check_allowed_root, sanitize_relative_path, validate_file_count, validate_torrent_bytes_len,
+};
+pub use store::{NewStoredTorrent, Store, StoredTorrent};
+pub use types::{
+    AddOptions, AddOutcome, DynEngine, Engine, EngineAddRequest, EngineAddResult,
+    EngineCapabilities, EngineTorrentId, EngineTorrentSnapshot, ErrorCode, Event, FileChange,
+    FileEntry, FilePriority, LimitScope, ListQuery, NoticeLevel, PeerInfo, ProgressDelta,
+    QueueMove, RateLimits, Selector, SequencedEvent, SessionSnapshot, SessionStats, SortDir,
+    SortField, StreamReader, TorrentDetails, TorrentId, TorrentOptionsPatch, TorrentSource,
+    TorrentState, TorrentSummary, TrackerEdit, TrackerInfo,
+};
+pub use units::{
+    format_bytes, format_eta, format_rate, format_rate_limit, parse_duration_secs, parse_rate,
+    UnitSystem,
+};
 
 /// Version of the `bark-core` crate.
 pub const CORE_VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// Name of the default torrent engine backend.
 pub const DEFAULT_ENGINE_NAME: &str = "librqbit";
-
-/// Machine-readable error category for [`CoreError`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum CoreErrorCode {
-    /// No torrent matched the supplied identifier or info hash.
-    NotFound,
-    /// Invalid argument, rate expression, or path.
-    InvalidInput,
-    /// Malformed `.torrent` file, bad magnet URI, or oversized metadata.
-    InvalidTorrent,
-    /// Torrent already exists in the session.
-    Duplicate,
-    /// Filesystem I/O failure.
-    Io,
-    /// Destination volume ran out of free space.
-    DiskFull,
-    /// Path is not writable or outside `allowed_roots`.
-    PermissionDenied,
-    /// Network, tracker, or remote URL failure.
-    Network,
-    /// Operation unsupported by the underlying torrent engine.
-    Unsupported,
-    /// Operation invalid for the torrent's current state.
-    Conflict,
-    /// Daemon could not be reached or auto-started.
-    DaemonUnavailable,
-    /// Client and daemon IPC protocol versions do not match.
-    ProtocolMismatch,
-    /// Authentication failure for Web UI or REST API.
-    Unauthorized,
-    /// Unexpected internal error.
-    Internal,
-}
 
 /// Errors produced by `bark-core`.
 #[derive(Debug, Error)]
@@ -99,68 +91,42 @@ pub enum CoreError {
 impl CoreError {
     /// Returns the stable machine-readable error code for this error.
     #[must_use]
-    pub fn code(&self) -> CoreErrorCode {
+    pub fn code(&self) -> ErrorCode {
         match self {
-            Self::NotFound(_) => CoreErrorCode::NotFound,
-            Self::InvalidInput(_) => CoreErrorCode::InvalidInput,
-            Self::InvalidTorrent(_) => CoreErrorCode::InvalidTorrent,
-            Self::Duplicate(_) => CoreErrorCode::Duplicate,
-            Self::Io(_) => CoreErrorCode::Io,
-            Self::DiskFull(_) => CoreErrorCode::DiskFull,
-            Self::PermissionDenied(_) => CoreErrorCode::PermissionDenied,
-            Self::Network(_) => CoreErrorCode::Network,
-            Self::Unsupported(_) => CoreErrorCode::Unsupported,
-            Self::Conflict(_) => CoreErrorCode::Conflict,
-            Self::Internal(_) => CoreErrorCode::Internal,
+            Self::NotFound(_) => ErrorCode::NotFound,
+            Self::InvalidInput(_) => ErrorCode::InvalidInput,
+            Self::InvalidTorrent(_) => ErrorCode::InvalidTorrent,
+            Self::Duplicate(_) => ErrorCode::Duplicate,
+            Self::Io(_) => ErrorCode::Io,
+            Self::DiskFull(_) => ErrorCode::DiskFull,
+            Self::PermissionDenied(_) => ErrorCode::PermissionDenied,
+            Self::Network(_) => ErrorCode::Network,
+            Self::Unsupported(_) => ErrorCode::Unsupported,
+            Self::Conflict(_) => ErrorCode::Conflict,
+            Self::Internal(_) => ErrorCode::Internal,
         }
     }
-}
 
-/// Standard filesystem locations used by Bark Torrent.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct AppPaths {
-    /// Path to `config.toml`.
-    pub config_file: PathBuf,
-    /// Directory for SQLite state and engine resume data.
-    pub data_dir: PathBuf,
-    /// Directory for rotating log files.
-    pub log_dir: PathBuf,
-    /// Directory for RSS and IP filter caches.
-    pub cache_dir: PathBuf,
-    /// Default download directory.
-    pub download_dir: PathBuf,
-}
-
-/// Capabilities reported by the active [`Engine`] implementation.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub struct EngineCapabilities {
-    /// Whether Protocol Encryption (MSE/PE) is supported.
-    pub mse_encryption: bool,
-    /// Whether uTP (BEP 29) transport is supported.
-    pub utp: bool,
-    /// Whether Peer Exchange (BEP 11) is supported.
-    pub pex: bool,
-    /// Whether Local Service Discovery (BEP 14) is supported.
-    pub lsd: bool,
-    /// Whether SOCKS5/HTTP proxy for peers is supported.
-    pub proxy_peers: bool,
-    /// Whether binding to a specific network interface is supported.
-    pub interface_bind: bool,
-    /// Whether pre-connection IP filtering is supported.
-    pub ip_filter: bool,
-    /// Whether BitTorrent v2 / hybrid torrents are supported.
-    pub bittorrent_v2: bool,
-}
-
-/// Abstraction over the underlying BitTorrent protocol engine.
-///
-/// The primary implementation wraps `librqbit`; unit tests use a `FakeEngine`.
-pub trait Engine: Send + Sync + 'static {
-    /// Returns the human-readable name of this engine backend.
-    fn name(&self) -> &'static str;
-
-    /// Reports which optional protocol features are supported by this backend.
-    fn capabilities(&self) -> EngineCapabilities;
+    /// Returns a helpful remediation hint for the user when available (`NFR-24`).
+    #[must_use]
+    pub fn hint(&self) -> Option<&'static str> {
+        match self {
+            Self::NotFound(_) => Some("Run `bark list` to check active torrent IDs."),
+            Self::InvalidInput(_) => Some("Run with `--help` to verify argument syntax."),
+            Self::InvalidTorrent(_) => {
+                Some("Verify the .torrent file is intact or add using its magnet link.")
+            }
+            Self::DiskFull(_) => Some("Free disk space on the destination volume, then resume."),
+            Self::PermissionDenied(_) => {
+                Some("Add the target directory to `general.allowed_roots` in config.toml.")
+            }
+            Self::Network(_) => Some("Check your internet connection, VPN, or tracker URL."),
+            Self::Unsupported(_) => {
+                Some("Check `bark daemon status` for active engine capabilities.")
+            }
+            _ => None,
+        }
+    }
 }
 
 #[cfg(test)]
@@ -170,6 +136,7 @@ mod tests {
     #[test]
     fn core_error_maps_to_expected_code() {
         let err = CoreError::InvalidTorrent("bad bencode".to_owned());
-        assert_eq!(err.code(), CoreErrorCode::InvalidTorrent);
+        assert_eq!(err.code(), ErrorCode::InvalidTorrent);
+        assert!(err.hint().is_some());
     }
 }
