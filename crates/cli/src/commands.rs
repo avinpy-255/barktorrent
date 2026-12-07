@@ -101,6 +101,13 @@ pub enum Command {
         /// Destination directory path.
         dest: PathBuf,
     },
+    /// Rename a torrent's display name without touching files on disk.
+    Rename {
+        /// Torrent ID or info hash prefix.
+        id: String,
+        /// New display name.
+        name: String,
+    },
     /// Inspect or modify file selection and priorities for a torrent.
     Files(FilesArgs),
     /// Change queue position of a torrent.

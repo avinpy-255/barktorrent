@@ -19,7 +19,7 @@ use crate::{
     EngineTorrentSnapshot, ErrorCode, Event, FileChange, FilePriority, LimitScope, ListQuery,
     NoticeLevel, ProgressDelta, QueueMove, RateLimits, Selector, SequencedEvent, SessionSnapshot,
     SessionStats, SortDir, SortField, StreamReader, TorrentDetails, TorrentId, TorrentOptionsPatch,
-    TorrentSource, TorrentState, TorrentSummary, TrackerEdit,
+    TorrentSource, TorrentState, TorrentSummary, TrackerEdit, TrackerInfo,
 };
 
 const EVENT_CHANNEL_CAPACITY: usize = 1024;
@@ -805,7 +805,28 @@ impl ActorState {
         let eid = entry.engine_id.clone();
         let fresh_snap = self.engine.snapshot(&eid).await;
         let peers = self.engine.peers(&eid).await;
-        let trackers = self.engine.trackers(&eid).await;
+        let mut trackers = self.engine.trackers(&eid).await;
+        let (added_trackers, removed_trackers) = self.store.list_tracker_overrides(id)?;
+        if !removed_trackers.is_empty() {
+            let rm_set: HashSet<&str> = removed_trackers.iter().map(String::as_str).collect();
+            trackers.retain(|t| !rm_set.contains(t.url.as_str()));
+        }
+        for url in added_trackers {
+            if !trackers.iter().any(|t| t.url == url) {
+                trackers.push(TrackerInfo {
+                    url,
+                    tier: 0,
+                    status: "configured".to_owned(),
+                    seeders: None,
+                    leechers: None,
+                    last_announce: None,
+                    next_announce: None,
+                    message: Some(
+                        "saved in bark.db (takes effect on next session open)".to_owned(),
+                    ),
+                });
+            }
+        }
 
         let entry = self.entries.get_mut(&id).unwrap();
         if let Some(s) = fresh_snap {
@@ -1037,8 +1058,14 @@ impl ActorState {
             .ok_or_else(|| CoreError::NotFound(format!("torrent {id}")))?;
 
         if let Some(name) = &patch.name {
-            self.store.set_name_override(id, Some(name.as_str()))?;
-            entry.stored.name_override = Some(name.clone());
+            let trimmed = name.trim();
+            if trimmed.is_empty() {
+                return Err(CoreError::InvalidInput(
+                    "torrent display name cannot be empty".to_owned(),
+                ));
+            }
+            self.store.set_name_override(id, Some(trimmed))?;
+            entry.stored.name_override = Some(trimmed.to_owned());
         }
         if let Some(seq) = patch.sequential {
             self.store.set_sequential(id, seq)?;
@@ -1120,14 +1147,57 @@ impl ActorState {
     async fn cmd_trackers_edit(
         &mut self,
         id: TorrentId,
-        _edit: TrackerEdit,
+        edit: TrackerEdit,
     ) -> Result<(), CoreError> {
-        if !self.entries.contains_key(&id) {
-            return Err(CoreError::NotFound(format!("torrent {id}")));
+        let entry = self
+            .entries
+            .get(&id)
+            .ok_or_else(|| CoreError::NotFound(format!("torrent {id}")))?;
+
+        if entry.engine_snap.private {
+            return Err(CoreError::Conflict(
+                "cannot edit trackers on a private torrent (BEP 27)".to_owned(),
+            ));
         }
-        Err(CoreError::Unsupported(
-            "editing trackers on a live torrent is planned for M2".to_owned(),
-        ))
+
+        match &edit {
+            TrackerEdit::Add(urls) | TrackerEdit::Replace(urls) => {
+                for raw in urls {
+                    validate_tracker_url(raw)?;
+                }
+            }
+            TrackerEdit::Remove(urls) => {
+                if urls.iter().all(|u| u.trim().is_empty()) {
+                    return Err(CoreError::InvalidInput(
+                        "tracker URL cannot be empty".to_owned(),
+                    ));
+                }
+            }
+        }
+
+        match edit {
+            TrackerEdit::Add(urls) => self.store.edit_trackers(id, &urls, &[])?,
+            TrackerEdit::Remove(urls) => self.store.edit_trackers(id, &[], &urls)?,
+            TrackerEdit::Replace(urls) => {
+                let engine_urls: Vec<String> = self
+                    .engine
+                    .trackers(&entry.engine_id)
+                    .await
+                    .into_iter()
+                    .map(|t| t.url)
+                    .collect();
+                let (prev_added, _) = self.store.list_tracker_overrides(id)?;
+                let mut to_remove = engine_urls;
+                for prev in prev_added {
+                    if !urls.iter().any(|u| u.trim() == prev) {
+                        to_remove.push(prev);
+                    }
+                }
+                self.store.edit_trackers(id, &urls, &to_remove)?;
+            }
+        }
+        self.publish_snapshot().await;
+        Ok(())
     }
 
     async fn cmd_set_global_limits(&mut self, limits: RateLimits) -> Result<(), CoreError> {
@@ -1723,6 +1793,24 @@ fn url_encode_component(s: &str) -> String {
     out
 }
 
+fn validate_tracker_url(raw: &str) -> Result<(), CoreError> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Err(CoreError::InvalidInput(
+            "tracker URL cannot be empty".to_owned(),
+        ));
+    }
+    let parsed = url::Url::parse(trimmed)
+        .map_err(|e| CoreError::InvalidInput(format!("invalid tracker URL \"{trimmed}\": {e}")))?;
+    if !matches!(parsed.scheme(), "http" | "https" | "udp") {
+        return Err(CoreError::InvalidInput(format!(
+            "unsupported tracker scheme \"{}\" (expected http, https, or udp)",
+            parsed.scheme()
+        )));
+    }
+    Ok(())
+}
+
 fn available_disk_space(_path: &Path) -> u64 {
     0
 }
@@ -1883,6 +1971,66 @@ mod tests {
             .unwrap();
         let move_err = session.move_storage(added.id, outside).await.unwrap_err();
         assert_eq!(move_err.code(), ErrorCode::PermissionDenied);
+
+        session.shutdown().await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn rename_and_tracker_overrides_persist() {
+        let tmp = tempfile::tempdir().unwrap();
+        let cfg = test_config(tmp.path());
+        let engine = Arc::new(FakeEngine::new());
+        let session = Session::open_with_engine(cfg, test_paths(tmp.path()), engine)
+            .await
+            .unwrap();
+
+        let added = session
+            .add(
+                TorrentSource::Magnet(format!(
+                    "magnet:?xt=urn:btih:{}&dn=OrigName",
+                    "7".repeat(40)
+                )),
+                AddOptions::default(),
+            )
+            .await
+            .unwrap();
+
+        session
+            .set_torrent_options(
+                added.id,
+                TorrentOptionsPatch {
+                    name: Some("Custom Display Name".to_owned()),
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap();
+        let list = session.list(&ListQuery::default()).await.unwrap();
+        assert_eq!(list[0].name, "Custom Display Name");
+
+        session
+            .trackers_edit(
+                added.id,
+                TrackerEdit::Add(vec!["udp://tracker.example.org:6969/announce".to_owned()]),
+            )
+            .await
+            .unwrap();
+        let details = session.get(added.id).await.unwrap();
+        assert_eq!(details.trackers.len(), 1);
+        assert_eq!(
+            details.trackers[0].url,
+            "udp://tracker.example.org:6969/announce"
+        );
+
+        session
+            .trackers_edit(
+                added.id,
+                TrackerEdit::Remove(vec!["udp://tracker.example.org:6969/announce".to_owned()]),
+            )
+            .await
+            .unwrap();
+        let details2 = session.get(added.id).await.unwrap();
+        assert!(details2.trackers.is_empty());
 
         session.shutdown().await.unwrap();
     }

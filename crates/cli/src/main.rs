@@ -386,6 +386,28 @@ async fn handle_session_command(
             }
             Ok(0)
         }
+        Command::Rename { id, name } => {
+            let sel = parse_id_or_prefix(&id).map_err(CliError::from_core)?;
+            let tid = backend.resolve_one(sel).await?;
+            backend
+                .set_options(
+                    tid,
+                    TorrentOptionsPatch {
+                        name: Some(name.clone()),
+                        ..Default::default()
+                    },
+                )
+                .await?;
+            if out.json {
+                println!(
+                    "{}",
+                    serde_json::json!({ "ok": true, "id": tid, "name": name })
+                );
+            } else if !out.quiet {
+                println!("Renamed torrent {tid} to \"{name}\"");
+            }
+            Ok(0)
+        }
         Command::Files(args) => {
             let sel = parse_id_or_prefix(&args.id).map_err(CliError::from_core)?;
             let tid = backend.resolve_one(sel).await?;
@@ -491,11 +513,31 @@ async fn handle_session_command(
                     Ok(0)
                 }
                 (Some(TrackerAction::Add), Some(u)) => {
-                    backend.trackers_edit(tid, Some(vec![u]), None).await?;
+                    backend
+                        .trackers_edit(tid, Some(vec![u.clone()]), None)
+                        .await?;
+                    if out.json {
+                        println!(
+                            "{}",
+                            serde_json::json!({ "ok": true, "id": tid, "added": u })
+                        );
+                    } else if !out.quiet {
+                        println!("Added tracker {u} to torrent {tid}");
+                    }
                     Ok(0)
                 }
                 (Some(TrackerAction::Rm), Some(u)) => {
-                    backend.trackers_edit(tid, None, Some(vec![u])).await?;
+                    backend
+                        .trackers_edit(tid, None, Some(vec![u.clone()]))
+                        .await?;
+                    if out.json {
+                        println!(
+                            "{}",
+                            serde_json::json!({ "ok": true, "id": tid, "removed": u })
+                        );
+                    } else if !out.quiet {
+                        println!("Removed tracker {u} from torrent {tid}");
+                    }
                     Ok(0)
                 }
                 (Some(_), None) => Err(CliError::simple(

@@ -1,5 +1,6 @@
 //! Configuration schema, validation, environment overrides, and `toml_edit` updates (`§11`).
 
+use std::collections::BTreeMap;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
@@ -423,6 +424,16 @@ pub struct TuiConfig {
     pub history_size: usize,
     /// Display units (`binary` | `decimal`).
     pub units: String,
+    /// Enable mouse capture in the TUI (`§13.10`).
+    #[serde(default = "default_true")]
+    pub mouse: bool,
+    /// Custom list-mode key bindings (`§13.7`), e.g. `pause = "p"`.
+    #[serde(default)]
+    pub keys: BTreeMap<String, String>,
+}
+
+fn default_true() -> bool {
+    true
 }
 
 impl Default for TuiConfig {
@@ -435,6 +446,8 @@ impl Default for TuiConfig {
             splash_on_first_run: true,
             history_size: 1000,
             units: "binary".to_owned(),
+            mouse: true,
+            keys: BTreeMap::new(),
         }
     }
 }
@@ -583,6 +596,8 @@ fn known_section_keys(section: &str) -> &'static [&'static str] {
             "splash_on_first_run",
             "history_size",
             "units",
+            "mouse",
+            "keys",
         ],
         "log" => &["level", "max_files", "max_size", "format"],
         _ => &[],
@@ -781,6 +796,27 @@ impl Config {
             ));
         }
 
+        if self.tui.theme.trim().is_empty() {
+            return Err(format_key_error(
+                "tui.theme",
+                "expected \"bark\", \"bark-light\", \"mono\", or a theme file path",
+                doc,
+                path,
+            ));
+        }
+
+        if !matches!(
+            self.tui.color.as_str(),
+            "auto" | "truecolor" | "256" | "16" | "never"
+        ) {
+            return Err(format_key_error(
+                "tui.color",
+                "expected one of: auto, truecolor, 256, 16, never",
+                doc,
+                path,
+            ));
+        }
+
         if !matches!(self.tui.units.as_str(), "binary" | "decimal") {
             return Err(format_key_error(
                 "tui.units",
@@ -815,7 +851,10 @@ impl Config {
         apply_env_str("BARK_NETWORK_INTERFACE", &mut self.network.interface);
         apply_env_parse("BARK_NETWORK_KILL_SWITCH", &mut self.network.kill_switch)?;
         apply_env_str("BARK_LOG_LEVEL", &mut self.log.level);
+        apply_env_str("BARK_TUI_THEME", &mut self.tui.theme);
+        apply_env_str("BARK_TUI_COLOR", &mut self.tui.color);
         apply_env_str("BARK_TUI_UNITS", &mut self.tui.units);
+        apply_env_parse("BARK_TUI_MOUSE", &mut self.tui.mouse)?;
         Ok(())
     }
 
@@ -859,7 +898,8 @@ pub fn set_config_key(
             "config key \"{dotted_key}\" must be in <section>.<key> form"
         ))
     })?;
-    if parts.next().is_some() {
+    let subkey = parts.next();
+    if parts.next().is_some() || (subkey.is_some() && !(section == "tui" && key == "keys")) {
         return Err(CoreError::InvalidInput(format!(
             "config key \"{dotted_key}\" has too many segments"
         )));
@@ -900,7 +940,14 @@ pub fn set_config_key(
         doc[section] = Item::Table(Table::new());
     }
     let parsed_item = parse_toml_value_item(raw_value);
-    doc[section][key] = parsed_item;
+    if let Some(sk) = subkey {
+        if doc[section].get(key).is_none() {
+            doc[section][key] = Item::Table(Table::new());
+        }
+        doc[section][key][sk] = parsed_item;
+    } else {
+        doc[section][key] = parsed_item;
+    }
 
     let candidate_raw = doc.to_string();
     let candidate_cfg: Config = toml::from_str(&candidate_raw).map_err(|e| {
@@ -948,7 +995,11 @@ pub fn unset_config_key(path: &Path, dotted_key: &str) -> Result<ConfigSetOutcom
             "config key \"{dotted_key}\" must be in <section>.<key> form"
         ))
     })?;
-    if parts.next().is_some() || !known_section_keys(section).contains(&key) {
+    let subkey = parts.next();
+    if parts.next().is_some()
+        || !known_section_keys(section).contains(&key)
+        || (subkey.is_some() && !(section == "tui" && key == "keys"))
+    {
         return Err(CoreError::InvalidInput(format!(
             "unknown config key \"{dotted_key}\""
         )));
@@ -960,7 +1011,13 @@ pub fn unset_config_key(path: &Path, dotted_key: &str) -> Result<ConfigSetOutcom
             .parse::<DocumentMut>()
             .map_err(|e| CoreError::InvalidInput(format!("invalid TOML in config: {e}")))?;
         if let Some(table) = doc.get_mut(section).and_then(Item::as_table_mut) {
-            table.remove(key);
+            if let Some(sk) = subkey {
+                if let Some(keys_tbl) = table.get_mut(key).and_then(Item::as_table_mut) {
+                    keys_tbl.remove(sk);
+                }
+            } else {
+                table.remove(key);
+            }
         }
         write_atomic_private(path, doc.to_string().as_bytes())?;
     }
@@ -1172,5 +1229,26 @@ mod tests {
         let red = cfg.redacted();
         assert_eq!(red.proxy.password, "***");
         assert_eq!(red.webui.password_hash, "***");
+    }
+
+    #[test]
+    fn tui_keys_and_mouse_round_trip() {
+        let tmp = tempfile::tempdir().unwrap();
+        let cfg_path = tmp.path().join("config.toml");
+
+        set_config_key(&cfg_path, "tui.mouse", "false").unwrap();
+        set_config_key(&cfg_path, "tui.keys.pause", "\"x\"").unwrap();
+
+        let loaded = Config::load(&cfg_path).unwrap();
+        assert!(loaded.warnings.is_empty());
+        assert!(!loaded.config.tui.mouse);
+        assert_eq!(
+            loaded.config.tui.keys.get("pause").map(String::as_str),
+            Some("x")
+        );
+
+        unset_config_key(&cfg_path, "tui.keys.pause").unwrap();
+        let loaded2 = Config::load(&cfg_path).unwrap();
+        assert!(!loaded2.config.tui.keys.contains_key("pause"));
     }
 }

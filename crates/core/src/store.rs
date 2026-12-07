@@ -256,12 +256,39 @@ impl Store {
                     key TEXT PRIMARY KEY,
                     value TEXT NOT NULL
                 );
-                PRAGMA user_version = 1;
+                PRAGMA user_version = 2;
+                COMMIT;
+                ",
+            )
+            .map_err(sqlite_err)?;
+        } else if version < 2 {
+            conn.execute_batch(
+                "
+                BEGIN;
+                CREATE TABLE IF NOT EXISTS torrent_trackers (
+                    torrent_id INTEGER NOT NULL REFERENCES torrents(id) ON DELETE CASCADE,
+                    url TEXT NOT NULL,
+                    op TEXT NOT NULL CHECK (op IN ('add', 'rm')),
+                    PRIMARY KEY (torrent_id, url)
+                );
+                PRAGMA user_version = 2;
                 COMMIT;
                 ",
             )
             .map_err(sqlite_err)?;
         }
+
+        // Ensure torrent_trackers exists for fresh v2 schema initialized above.
+        conn.execute(
+            "CREATE TABLE IF NOT EXISTS torrent_trackers (
+                torrent_id INTEGER NOT NULL REFERENCES torrents(id) ON DELETE CASCADE,
+                url TEXT NOT NULL,
+                op TEXT NOT NULL CHECK (op IN ('add', 'rm')),
+                PRIMARY KEY (torrent_id, url)
+            );",
+            [],
+        )
+        .map_err(sqlite_err)?;
 
         Ok(())
     }
@@ -585,6 +612,64 @@ impl Store {
             labels.push(r.map_err(sqlite_err)?);
         }
         Ok(labels)
+    }
+
+    /// Persists tracker additions and removals for a torrent (`FR-LIFE-10`).
+    pub fn edit_trackers(
+        &mut self,
+        id: u32,
+        add: &[String],
+        remove: &[String],
+    ) -> Result<(), CoreError> {
+        let tx = self.conn.transaction().map_err(sqlite_err)?;
+        for raw_url in add {
+            let trimmed = raw_url.trim();
+            if !trimmed.is_empty() {
+                tx.execute(
+                    "INSERT INTO torrent_trackers (torrent_id, url, op) VALUES (?1, ?2, 'add')
+                     ON CONFLICT(torrent_id, url) DO UPDATE SET op = 'add';",
+                    params![i64::from(id), trimmed],
+                )
+                .map_err(sqlite_err)?;
+            }
+        }
+        for raw_url in remove {
+            let trimmed = raw_url.trim();
+            if !trimmed.is_empty() {
+                tx.execute(
+                    "INSERT INTO torrent_trackers (torrent_id, url, op) VALUES (?1, ?2, 'rm')
+                     ON CONFLICT(torrent_id, url) DO UPDATE SET op = 'rm';",
+                    params![i64::from(id), trimmed],
+                )
+                .map_err(sqlite_err)?;
+            }
+        }
+        tx.commit().map_err(sqlite_err)?;
+        Ok(())
+    }
+
+    /// Returns `(added_urls, removed_urls)` persisted for `id`.
+    pub fn list_tracker_overrides(&self, id: u32) -> Result<(Vec<String>, Vec<String>), CoreError> {
+        let mut stmt = self
+            .conn
+            .prepare("SELECT url, op FROM torrent_trackers WHERE torrent_id = ?1 ORDER BY url ASC;")
+            .map_err(sqlite_err)?;
+        let rows = stmt
+            .query_map(params![i64::from(id)], |r| {
+                Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+            })
+            .map_err(sqlite_err)?;
+        let mut added = Vec::new();
+        let mut removed = Vec::new();
+        for row in rows {
+            let (url, op) = row.map_err(sqlite_err)?;
+            if op == "rm" {
+                removed.push(url);
+            } else {
+                added.push(url);
+            }
+        }
+        Ok((added, removed))
     }
 }
 
