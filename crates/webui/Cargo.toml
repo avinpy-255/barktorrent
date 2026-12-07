@@ -1,0 +1,15 @@
+[package]
+name = "bark-webui"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "Remote Web UI and REST API server for Bark Torrent"
+
+[dependencies]
+bark-core.workspace = true
+bark-proto.workspace = true
+
+[lints]
+workspace = true

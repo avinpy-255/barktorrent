@@ -1,0 +1,20 @@
+[package]
+name = "bark-daemon"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "Background daemon, IPC server, and lifecycle management for Bark Torrent"
+
+[features]
+default = ["webui"]
+webui = ["dep:bark-webui"]
+
+[dependencies]
+bark-core.workspace = true
+bark-proto.workspace = true
+bark-webui = { workspace = true, optional = true }
+
+[lints]
+workspace = true

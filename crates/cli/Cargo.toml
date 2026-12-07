@@ -1,0 +1,27 @@
+[package]
+name = "bark-cli"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "CLI and interactive TUI binary for Bark Torrent"
+
+[[bin]]
+name = "bark"
+path = "src/main.rs"
+
+[features]
+default = ["webui"]
+webui = ["bark-daemon/webui"]
+
+[dependencies]
+bark-core.workspace = true
+bark-daemon.workspace = true
+bark-proto.workspace = true
+clap.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true
