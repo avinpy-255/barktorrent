@@ -9,8 +9,6 @@ repository.workspace = true
 description = "Remote Web UI and REST API server for Bark Torrent"
 
 [dependencies]
-bark-core.workspace = true
-bark-proto.workspace = true
 
 [lints]
 workspace = true
