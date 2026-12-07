@@ -508,10 +508,7 @@ impl TuiState {
                         return false;
                     }
                 }
-                if !needle.is_empty() && !t.name.to_ascii_lowercase().contains(&needle) {
-                    return false;
-                }
-                true
+                needle.is_empty() || t.name.to_ascii_lowercase().contains(&needle)
             })
             .map(|(i, _)| i)
             .collect();
