@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "BarkListOutput",
+  "type": "object",
+  "required": ["ok", "torrents"],
+  "properties": {
+    "ok": { "const": true },
+    "torrents": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id", "info_hash", "name", "state", "progress", "size",
+          "downloaded", "uploaded", "down_rate", "up_rate", "ratio",
+          "peers", "seeds", "labels", "queue_pos", "added_at"
+        ]
+      }
+    }
+  }
+}

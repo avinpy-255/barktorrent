@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "BarkAddOutput",
+  "type": "object",
+  "required": ["ok", "results"],
+  "properties": {
+    "ok": { "const": true },
+    "results": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["source", "id", "info_hash", "name", "duplicate"],
+        "properties": {
+          "source": { "type": "string" },
+          "id": { "type": "integer", "minimum": 1 },
+          "info_hash": { "type": "string" },
+          "name": { "type": "string" },
+          "duplicate": { "type": "boolean" }
+        }
+      }
+    }
+  }
+}
