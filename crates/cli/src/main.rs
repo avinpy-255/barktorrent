@@ -24,7 +24,9 @@ use clap::{CommandFactory, Parser};
 use indicatif::{MultiProgress, ProgressBar, ProgressStyle};
 use tracing_subscriber::EnvFilter;
 
-use crate::client::{parse_priority, spawn_detached_daemon, Backend, CliError};
+use crate::client::{
+    parse_priority, spawn_detached_daemon, wait_for_daemon_ready, Backend, CliError,
+};
 use crate::commands::{
     parse_id_or_prefix, parse_index_list, parse_sort_spec, parse_state, select_args_to_dto,
     AddArgs, Cli, Command, ConfigAction, DaemonAction, LabelAction, QueueDirArg, TrackerAction,
@@ -921,25 +923,13 @@ async fn handle_daemon(
                 return Ok(0);
             }
             spawn_detached_daemon(paths, config_override, socket_override)?;
-            for _ in 0..100 {
-                if IpcClient::connect(&paths.socket_path, "bark-cli")
-                    .await
-                    .is_ok()
-                {
-                    if out.json {
-                        println!("{}", serde_json::json!({ "ok": true, "started": true }));
-                    } else if !out.quiet {
-                        println!("Daemon started ({})", paths.socket_path.display());
-                    }
-                    return Ok(0);
-                }
-                tokio::time::sleep(Duration::from_millis(50)).await;
+            wait_for_daemon_ready(&paths.socket_path, Duration::from_secs(10)).await?;
+            if out.json {
+                println!("{}", serde_json::json!({ "ok": true, "started": true }));
+            } else if !out.quiet {
+                println!("Daemon started ({})", paths.socket_path.display());
             }
-            Err(CliError::simple(
-                ErrorCode::DaemonUnavailable,
-                "daemon failed to start within 5s",
-                Some("Run `bark daemon run` to inspect startup output."),
-            ))
+            Ok(0)
         }
         DaemonAction::Stop => {
             let mut client = IpcClient::connect(&paths.socket_path, "bark-cli")
@@ -956,33 +946,25 @@ async fn handle_daemon(
         DaemonAction::Restart => {
             if let Ok(mut client) = IpcClient::connect(&paths.socket_path, "bark-cli").await {
                 let _ = client.daemon_shutdown().await;
-                for _ in 0..60 {
-                    if !paths.socket_path.exists() {
+                let stop_deadline = tokio::time::Instant::now() + Duration::from_secs(3);
+                while tokio::time::Instant::now() < stop_deadline {
+                    if IpcClient::connect(&paths.socket_path, "bark-cli")
+                        .await
+                        .is_err()
+                    {
                         break;
                     }
                     tokio::time::sleep(Duration::from_millis(50)).await;
                 }
             }
             spawn_detached_daemon(paths, config_override, socket_override)?;
-            for _ in 0..100 {
-                if IpcClient::connect(&paths.socket_path, "bark-cli")
-                    .await
-                    .is_ok()
-                {
-                    if out.json {
-                        println!("{}", serde_json::json!({ "ok": true, "restarted": true }));
-                    } else if !out.quiet {
-                        println!("Daemon restarted");
-                    }
-                    return Ok(0);
-                }
-                tokio::time::sleep(Duration::from_millis(50)).await;
+            wait_for_daemon_ready(&paths.socket_path, Duration::from_secs(10)).await?;
+            if out.json {
+                println!("{}", serde_json::json!({ "ok": true, "restarted": true }));
+            } else if !out.quiet {
+                println!("Daemon restarted");
             }
-            Err(CliError::simple(
-                ErrorCode::DaemonUnavailable,
-                "daemon failed to restart within 5s",
-                None,
-            ))
+            Ok(0)
         }
         DaemonAction::Status => {
             let mut client = IpcClient::connect(&paths.socket_path, "bark-cli")

@@ -152,6 +152,7 @@ async fn serve_windows(
             res = server.connect() => {
                 if let Err(e) = res {
                     warn!(error = %e, "named pipe connect error");
+                    let _ = server.disconnect();
                     continue;
                 }
                 let connected = server;
@@ -191,7 +192,7 @@ where
             if !line.ends_with('\n') {
                 line.push('\n');
             }
-            if writer.write_all(line.as_bytes()).await.is_err() {
+            if writer.write_all(line.as_bytes()).await.is_err() || writer.flush().await.is_err() {
                 break;
             }
         }
@@ -822,6 +823,11 @@ impl IpcClient {
                 message: format!("IPC write error: {e}"),
                 hint: None,
             })?;
+        self.writer.flush().await.map_err(|e| IpcClientError {
+            code: ErrorCode::DaemonUnavailable,
+            message: format!("IPC flush error: {e}"),
+            hint: None,
+        })?;
 
         let mut resp_line = String::new();
         let read_res = tokio::time::timeout(

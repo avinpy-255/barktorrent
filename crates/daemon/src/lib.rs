@@ -264,7 +264,11 @@ mod tests {
         assert_eq!(details.state, bark_proto::TorrentState::Paused);
 
         client.daemon_shutdown().await.unwrap();
-        daemon_handle.await.unwrap().unwrap();
+        tokio::time::timeout(Duration::from_secs(10), daemon_handle)
+            .await
+            .expect("daemon should exit within 10s of daemon.shutdown")
+            .unwrap()
+            .unwrap();
         assert!(engine.was_shutdown());
     }
 }

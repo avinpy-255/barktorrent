@@ -111,22 +111,8 @@ impl Backend {
 
         spawn_detached_daemon(paths, config_override, socket_override)?;
 
-        // Wait up to 5 seconds for socket to become ready (§5.1).
-        for _ in 0..100 {
-            if let Ok(client) = IpcClient::connect(&paths.socket_path, "bark-cli").await {
-                return Ok(Self::Daemon(client));
-            }
-            tokio::time::sleep(Duration::from_millis(50)).await;
-        }
-
-        Err(CliError::simple(
-            ErrorCode::DaemonUnavailable,
-            format!(
-                "timed out waiting 5s for daemon socket at {}",
-                paths.socket_path.display()
-            ),
-            Some("Check daemon logs with `bark daemon logs` or run `bark daemon run` to see startup errors."),
-        ))
+        let client = wait_for_daemon_ready(&paths.socket_path, Duration::from_secs(10)).await?;
+        Ok(Self::Daemon(client))
     }
 
     /// Cleanly closes an embedded session if running in `--embedded` mode.
@@ -486,6 +472,31 @@ impl Backend {
     }
 }
 
+/// Polls `socket_path` until a `hello` handshake succeeds or `timeout` elapses.
+pub async fn wait_for_daemon_ready(
+    socket_path: &Path,
+    timeout: Duration,
+) -> Result<IpcClient, CliError> {
+    let deadline = tokio::time::Instant::now() + timeout;
+    loop {
+        if let Ok(client) = IpcClient::connect(socket_path, "bark-cli").await {
+            return Ok(client);
+        }
+        if tokio::time::Instant::now() >= deadline {
+            return Err(CliError::simple(
+                ErrorCode::DaemonUnavailable,
+                format!(
+                    "timed out waiting {}s for daemon socket at {}",
+                    timeout.as_secs(),
+                    socket_path.display()
+                ),
+                Some("Check daemon logs with `bark daemon logs` or run `bark daemon run` to see startup errors."),
+            ));
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+}
+
 /// Spawns `bark daemon run` in the background detached from stdin/stdout/stderr.
 pub fn spawn_detached_daemon(
     paths: &AppPaths,
@@ -511,8 +522,8 @@ pub fn spawn_detached_daemon(
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
-        // DETACHED_PROCESS (0x00000008) | CREATE_NO_WINDOW (0x08000000)
-        cmd.creation_flags(0x0000_0008 | 0x0800_0000);
+        // CREATE_NEW_PROCESS_GROUP (0x00000200) | CREATE_NO_WINDOW (0x08000000)
+        cmd.creation_flags(0x0000_0200 | 0x0800_0000);
     }
     if let Some(cfg) = config_override {
         cmd.arg("--config").arg(cfg);

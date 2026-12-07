@@ -1,13 +1,112 @@
 //! End-to-end CLI tests verifying flags, exit codes, JSON schemas, `--embedded`, and daemon lifecycle.
 
+use std::io::Read;
 use std::path::Path;
-use std::process::{Command, Output};
+use std::process::{Command, Output, Stdio};
+use std::time::{Duration, Instant};
 
 fn bark_cmd(bark_home: &Path) -> Command {
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_bark"));
     cmd.env("BARK_HOME", bark_home);
     cmd.env("NO_COLOR", "1");
     cmd
+}
+
+fn read_daemon_log(bark_home: &Path) -> String {
+    let log_path = bark_home.join("logs").join("daemon.log");
+    std::fs::read_to_string(log_path).unwrap_or_else(|_| "<no daemon.log>".to_owned())
+}
+
+fn run_bark_bounded(bark_home: &Path, args: &[&str], extra_arg: Option<&Path>) -> Output {
+    let mut cmd = bark_cmd(bark_home);
+    cmd.args(args);
+    if let Some(p) = extra_arg {
+        cmd.arg(p);
+    }
+    cmd.stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+
+    let mut child = cmd.spawn().expect("failed to spawn bark binary");
+    let mut out_pipe = child.stdout.take().unwrap();
+    let mut err_pipe = child.stderr.take().unwrap();
+
+    let (out_tx, out_rx) = std::sync::mpsc::channel();
+    let (err_tx, err_rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let mut buf = Vec::new();
+        let _ = out_pipe.read_to_end(&mut buf);
+        let _ = out_tx.send(buf);
+    });
+    std::thread::spawn(move || {
+        let mut buf = Vec::new();
+        let _ = err_pipe.read_to_end(&mut buf);
+        let _ = err_tx.send(buf);
+    });
+
+    let deadline = Instant::now() + Duration::from_secs(30);
+    let status = loop {
+        match child.try_wait().expect("try_wait failed") {
+            Some(s) => break s,
+            None if Instant::now() >= deadline => {
+                let _ = child.kill();
+                let _ = child.wait();
+                let stdout = out_rx
+                    .recv_timeout(Duration::from_millis(200))
+                    .map(|b| String::from_utf8_lossy(&b).into_owned())
+                    .unwrap_or_default();
+                let stderr = err_rx
+                    .recv_timeout(Duration::from_millis(200))
+                    .map(|b| String::from_utf8_lossy(&b).into_owned())
+                    .unwrap_or_default();
+                panic!(
+                    "bark {:?} timed out after 30s\nstdout: {stdout}\nstderr: {stderr}\ndaemon.log:\n{}",
+                    args,
+                    read_daemon_log(bark_home)
+                );
+            }
+            None => std::thread::sleep(Duration::from_millis(25)),
+        }
+    };
+
+    let stdout = out_rx.recv_timeout(Duration::from_secs(2)).unwrap_or_else(|_| {
+        panic!(
+            "bark {:?} exited ({status}) but stdout pipe stayed open (inherited handle?)\ndaemon.log:\n{}",
+            args,
+            read_daemon_log(bark_home)
+        )
+    });
+    let stderr = err_rx.recv_timeout(Duration::from_secs(2)).unwrap_or_else(|_| {
+        panic!(
+            "bark {:?} exited ({status}) but stderr pipe stayed open (inherited handle?)\ndaemon.log:\n{}",
+            args,
+            read_daemon_log(bark_home)
+        )
+    });
+
+    Output {
+        status,
+        stdout,
+        stderr,
+    }
+}
+
+struct DaemonStopGuard<'a>(&'a Path);
+
+impl Drop for DaemonStopGuard<'_> {
+    fn drop(&mut self) {
+        let _ = bark_cmd(self.0)
+            .args(["daemon", "stop"])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .and_then(|mut c| {
+                std::thread::sleep(Duration::from_millis(200));
+                let _ = c.kill();
+                c.wait()
+            });
+    }
 }
 
 fn write_offline_config(bark_home: &Path) {
@@ -170,6 +269,7 @@ fn embedded_add_list_info_and_confirm_remove() {
 fn daemon_start_add_list_status_and_stop() {
     let tmp = tempfile::tempdir().unwrap();
     write_offline_config(tmp.path());
+    let _guard = DaemonStopGuard(tmp.path());
 
     let torrent_path = tmp.path().join("daemon_test.torrent");
     std::fs::write(
@@ -178,55 +278,49 @@ fn daemon_start_add_list_status_and_stop() {
     )
     .unwrap();
 
-    let start_out = bark_cmd(tmp.path())
-        .args(["daemon", "start", "--json"])
-        .output()
-        .unwrap();
+    let start_out = run_bark_bounded(tmp.path(), &["daemon", "start", "--json"], None);
     assert!(
         start_out.status.success(),
-        "daemon start stderr: {}",
-        String::from_utf8_lossy(&start_out.stderr)
+        "daemon start stderr: {}\ndaemon.log:\n{}",
+        String::from_utf8_lossy(&start_out.stderr),
+        read_daemon_log(tmp.path())
     );
 
-    let add_out = bark_cmd(tmp.path())
-        .args(["--json", "add", "--paused", "--label", "test"])
-        .arg(&torrent_path)
-        .output()
-        .unwrap();
-    assert!(add_out.status.success());
+    let add_out = run_bark_bounded(
+        tmp.path(),
+        &["--json", "add", "--paused", "--label", "test"],
+        Some(&torrent_path),
+    );
+    assert!(
+        add_out.status.success(),
+        "add stderr: {}\ndaemon.log:\n{}",
+        String::from_utf8_lossy(&add_out.stderr),
+        read_daemon_log(tmp.path())
+    );
     let id = add_out_id(&add_out);
 
     // Duplicate add returns duplicate: true with same ID.
-    let dup_out = bark_cmd(tmp.path())
-        .args(["--json", "add", "--paused"])
-        .arg(&torrent_path)
-        .output()
-        .unwrap();
+    let dup_out = run_bark_bounded(
+        tmp.path(),
+        &["--json", "add", "--paused"],
+        Some(&torrent_path),
+    );
     assert!(dup_out.status.success());
     let dup_json = parse_json(&dup_out);
     assert_eq!(dup_json["results"][0]["duplicate"], true);
     assert_eq!(dup_json["results"][0]["id"], id);
 
-    let list_out = bark_cmd(tmp.path())
-        .args(["--json", "list", "--label", "test"])
-        .output()
-        .unwrap();
+    let list_out = run_bark_bounded(tmp.path(), &["--json", "list", "--label", "test"], None);
     assert!(list_out.status.success());
     let list_json = parse_json(&list_out);
     assert_eq!(list_json["torrents"].as_array().unwrap().len(), 1);
 
-    let status_out = bark_cmd(tmp.path())
-        .args(["daemon", "status", "--json"])
-        .output()
-        .unwrap();
+    let status_out = run_bark_bounded(tmp.path(), &["daemon", "status", "--json"], None);
     assert!(status_out.status.success());
     let st_json = parse_json(&status_out);
     assert_eq!(st_json["daemon"]["torrent_count"], 1);
 
-    let stop_out = bark_cmd(tmp.path())
-        .args(["daemon", "stop", "--json"])
-        .output()
-        .unwrap();
+    let stop_out = run_bark_bounded(tmp.path(), &["daemon", "stop", "--json"], None);
     assert!(stop_out.status.success());
 }
 
