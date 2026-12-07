@@ -1,0 +1,28 @@
+---
+source: crates/cli/src/tui/snapshots.rs
+expression: help_str
+---
+┌ Torrents ────────────────────────────────────────────────────────────────────┐
+│   ID   Name          State    Progress %    Down       Up        ETA    Ratio│
+│▶    1  ┌ Bark Torrent Help (Esc close, ↑/↓ scroll) ─────────────────┐6s 0.15 │
+│     2  │Keyboard Shortcuts (List Mode)                              │   1.70 │
+│     3  │  ↑/↓, k/j      Move selection       PgUp/PgDn, g/G  Jump   │   0.00 │
+│        │  Enter         Toggle details       Space           Mark/un│        │
+│        │  p             Pause/resume         d               Remove │        │
+│        │  a             Focus /add prompt    r               Recheck│        │
+│        │  l             Torrent limits       s / S           Sort / │        │
+│        │  f             Filter popup         t               Toggle │        │
+│        │  /             Focus prompt         Ctrl+B          Toggle │        │
+│        │  Ctrl+L        Redraw               q, Ctrl+C       Quit   │        │
+│        │                                                            │        │
+│        │Slash Commands                                              │        │
+│        │  /add         <magnet|path|url> [--paused] [--to <dir>] [--│        │
+│        │  /list        [state] — reset or filter by state           │        │
+│        │  /info        <id> — open details panel for torrent        │        │
+│        │  /pause       [id...|all] — pause selected or given torrent│        │
+│        │  /resume      [id...|all] — resume selected or given torren│        │
+└────────│  /remove      [id...] [--delete-files] — remove with confir│────────┘
+         │  /recheck     [id] — force piece hash recheck              │
+─────────└────────────────────────────────────────────────────────────┘─────────
+> Type / for commands or paste a magnet/torrent…
+3 torrents │ ↓ 11.8 MiB/s │ ↑ 2.6 MiB/s │ 37 peers │ alt off │ ? help

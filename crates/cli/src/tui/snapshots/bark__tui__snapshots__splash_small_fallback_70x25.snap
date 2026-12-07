@@ -1,0 +1,19 @@
+---
+source: crates/cli/src/tui/snapshots.rs
+expression: buffer_to_string(term_small.backend().buffer())
+---
+
+
+
+
+
+
+
+
+
+
+       / \__
+      (    @\___     Bark Torrent v0.1.0
+      /         O    open-source torrent client
+     /   (_____/     /tmp/downloads
+     /_____/   U

@@ -1,0 +1,44 @@
+---
+source: crates/cli/src/tui/snapshots.rs
+expression: rendered
+---
+  / \__
+ (    @\___     Bark Torrent v0.1.0
+ /         O    open-source torrent client
+/   (_____/     /tmp/downloads
+/_____/   U
+┌ Torrents ────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│   ID   Name                  State    Progress     %    Size      Down       Up         ETA    Peers Ratio Label     │
+│▶    1  Ubuntu-…d64.iso       ↓ dl     ███████▋░░░░  64% 5.0 GiB   11.8 MiB/s 830 KiB/s  2m 36s 28/14 0.15  linux     │
+│     2  Big.Buc…60p.mkv       ↑ seed   ████████████ 100% 1.1 GiB   -          1.8 MiB/s  ∞      9/3   1.70  media     │
+│     3  debian-…nst.iso       ‖ paused ███░░░░░░░░░  25% 648 MiB   -          -          ∞      0/0   0.00            │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+└──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+> /limit down|up <rate> | alt on|off
+3 torrents │ ↓ 11.8 MiB/s │ ↑ 2.6 MiB/s │ 37 peers │ alt off │ sort:added │ ? help

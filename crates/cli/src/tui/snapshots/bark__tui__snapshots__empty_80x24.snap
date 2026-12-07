@@ -1,0 +1,28 @@
+---
+source: crates/cli/src/tui/snapshots.rs
+expression: empty_str
+---
+┌ Torrents ────────────────────────────────────────────────────────────────────┐
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│           No torrents yet. Paste a magnet link or type /add <file>           │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+└──────────────────────────────────────────────────────────────────────────────┘
+
+────────────────────────────────────────────────────────────────────────────────
+> Type / for commands or paste a magnet/torrent…
+0 torrents │ ↓ 0 B/s │ ↑ 0 B/s │ 0 peers │ alt off │ ? help

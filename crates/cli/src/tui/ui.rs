@@ -247,7 +247,7 @@ fn render_torrent_list(
 }
 
 fn column_widths_for_width(width: u16) -> Vec<Constraint> {
-    if width >= 120 {
+    if width >= 118 {
         vec![
             Constraint::Length(2),  // marker
             Constraint::Length(4),  // ID
@@ -263,12 +263,12 @@ fn column_widths_for_width(width: u16) -> Vec<Constraint> {
             Constraint::Length(5),  // Ratio
             Constraint::Length(10), // Label
         ]
-    } else if width >= 80 {
+    } else if width >= 78 {
         // 80..119 cols: hide size, peers, label (§13.2)
         vec![
             Constraint::Length(2),  // marker
             Constraint::Length(4),  // ID
-            Constraint::Min(14),    // Name
+            Constraint::Min(13),    // Name
             Constraint::Length(8),  // State
             Constraint::Length(10), // Bar
             Constraint::Length(4),  // %
@@ -280,12 +280,12 @@ fn column_widths_for_width(width: u16) -> Vec<Constraint> {
     } else {
         // 60..79 cols: Name, short bar (6 cells), %, Down, ETA (§13.2)
         vec![
-            Constraint::Length(2), // marker
-            Constraint::Min(12),   // Name
-            Constraint::Length(6), // Bar
-            Constraint::Length(4), // %
-            Constraint::Length(9), // Down
-            Constraint::Length(6), // ETA
+            Constraint::Length(2),  // marker
+            Constraint::Min(11),    // Name
+            Constraint::Length(6),  // Bar
+            Constraint::Length(4),  // %
+            Constraint::Length(10), // Down
+            Constraint::Length(6),  // ETA
         ]
     }
 }
@@ -297,13 +297,13 @@ fn record_header_hits(
     _dir: SortDir,
     hits: &mut UiHitRegions,
 ) {
-    if width >= 120 {
+    if width >= 118 {
         let name_end = start_x + width.saturating_sub(80);
         hits.header_columns
             .push((start_x + 3, start_x + 7, SortField::Id));
         hits.header_columns
             .push((start_x + 8, name_end, SortField::Name));
-    } else if width >= 80 {
+    } else if width >= 78 {
         hits.header_columns
             .push((start_x + 3, start_x + 7, SortField::Id));
         hits.header_columns.push((
@@ -338,7 +338,7 @@ fn build_header_row(width: u16, state: &TuiState, unicode: bool) -> Row<'static>
     let d = state.sort_dir;
     let style = state.theme.soft_style().add_modifier(Modifier::BOLD);
 
-    if width >= 120 {
+    if width >= 118 {
         Row::new(vec![
             Cell::from(" "),
             Cell::from(sort_label("ID", SortField::Id, f, d, unicode)),
@@ -355,7 +355,7 @@ fn build_header_row(width: u16, state: &TuiState, unicode: bool) -> Row<'static>
             Cell::from("Label"),
         ])
         .style(style)
-    } else if width >= 80 {
+    } else if width >= 78 {
         Row::new(vec![
             Cell::from(" "),
             Cell::from(sort_label("ID", SortField::Id, f, d, unicode)),
@@ -427,8 +427,8 @@ fn build_torrent_row(
         state.theme.text_style()
     };
 
-    if width >= 120 {
-        let name_max = width.saturating_sub(92).max(12) as usize;
+    if width >= 118 {
+        let name_max = width.saturating_sub(103).max(12) as usize;
         let bar = render_progress_bar(t.progress, 12, unicode);
         let size = format_bytes(t.size, units);
         let peers = format!("{}/{}", t.peers, t.seeds);
@@ -450,7 +450,7 @@ fn build_torrent_row(
             Cell::from(middle_ellipsis(&label, 10)),
         ])
         .style(row_style)
-    } else if width >= 80 {
+    } else if width >= 78 {
         let name_max = width.saturating_sub(66).max(10) as usize;
         let bar = render_progress_bar(t.progress, 10, unicode);
         let ratio = format!("{:.2}", t.ratio);
@@ -468,7 +468,7 @@ fn build_torrent_row(
         ])
         .style(row_style)
     } else {
-        let name_max = width.saturating_sub(32).max(8) as usize;
+        let name_max = width.saturating_sub(33).max(8) as usize;
         let bar = render_progress_bar(t.progress, 6, unicode);
         Row::new(vec![
             Cell::from(sel_ch),
@@ -859,27 +859,37 @@ fn render_status_bar(frame: &mut Frame<'_>, area: Rect, state: &TuiState, is_com
     let down_s = format_rate(state.stats.down_rate, units);
     let up_s = format_rate(state.stats.up_rate, units);
     let alt_s = if state.stats.alt_speed { "on" } else { "off" };
+    let sort_s = match state.sort_field {
+        SortField::AddedAt => "added",
+        SortField::Name => "name",
+        SortField::Size => "size",
+        SortField::Progress => "%",
+        SortField::DownRate => "down",
+        SortField::UpRate => "up",
+        SortField::Ratio => "ratio",
+        SortField::State => "state",
+        SortField::Id => "id",
+    };
+    let dl_sym = if state.theme.unicode { "↓" } else { "D" };
+    let ul_sym = if state.theme.unicode { "↑" } else { "U" };
+
     let text = if is_compact {
         format!(
-            "{}t {}{} {}{} ?help",
+            "{}t {dl_sym} {down_s} {ul_sym} {up_s} ?help",
             state.torrents.len(),
-            if state.theme.unicode { "↓" } else { "D:" },
-            down_s,
-            if state.theme.unicode { "↑" } else { "U:" },
-            up_s
+        )
+    } else if area.width < 92 {
+        format!(
+            "{} torrents{sep}{dl_sym} {down_s}{sep}{ul_sym} {up_s}{sep}{} peers{sep}alt {alt_s}{sep}? help",
+            state.torrents.len(),
+            state.stats.peers,
         )
     } else {
         format!(
-            "{} torrents{sep}{} {}{sep}{} {}{sep}{} peers{sep}alt {alt_s}{sep}sort:{:?}{sep}? help",
+            "{} torrents{sep}{dl_sym} {down_s}{sep}{ul_sym} {up_s}{sep}{} peers{sep}alt {alt_s}{sep}sort:{sort_s}{sep}? help",
             state.torrents.len(),
-            if state.theme.unicode { "↓" } else { "D" },
-            down_s,
-            if state.theme.unicode { "↑" } else { "U" },
-            up_s,
             state.stats.peers,
-            state.sort_field,
         )
-        .to_ascii_lowercase()
     };
     frame.render_widget(
         Paragraph::new(Span::styled(text, state.theme.soft_style())),

@@ -1,0 +1,19 @@
+---
+source: crates/cli/src/tui/snapshots.rs
+expression: rendered
+---
+┌ Torrents ────────────────────────────────────────────────┐
+│   Name                      Bar    %    Down       ETA   │
+│>  Ubuntu-24.04…op-amd64.iso [###-]  64% 11.8 MiB/s 2m 36s│
+│   Big.Buck.Bunny.2160p.mkv  [####] 100% -          ∞     │
+│   debian-12.7.0-netinst.iso [#---]  25% -          ∞     │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+└──────────────────────────────────────────────────────────┘
+
+────────────────────────────────────────────────────────────
+> Type / for commands or paste a magnet/torrent…
+3 torrents | D 11.8 MiB/s | U 2.6 MiB/s | 37 peers | alt off

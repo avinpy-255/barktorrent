@@ -1,0 +1,28 @@
+---
+source: crates/cli/src/tui/snapshots.rs
+expression: disc_str
+---
+┌ Torrents — Disconnected from daemon (reconnecting…) ─────────────────────────┐
+│   ID   Name          State    Progress %    Down       Up        ETA    Ratio│
+│▶    1  Ubunt…64.iso  ↓ dl     ██████▍░  64% 11.8 MiB/s 830 KiB/s 2m 36s 0.15 │
+│     2  Big.B…0p.mkv  ↑ seed   ████████ 100% -          1.8 MiB/s ∞      1.70 │
+│     3  debia…st.iso  ‖ paused ██▌░░░░░  25% -          -         ∞      0.00 │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+└──────────────────────────────────────────────────────────────────────────────┘
+✖ Daemon unreachable
+────────────────────────────────────────────────────────────────────────────────
+> Type / for commands or paste a magnet/torrent…
+3 torrents │ ↓ 11.8 MiB/s │ ↑ 2.6 MiB/s │ 37 peers │ alt off │ ? help

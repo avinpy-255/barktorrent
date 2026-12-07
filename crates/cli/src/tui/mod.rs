@@ -1,6 +1,8 @@
 //! Interactive Claude Code-style terminal UI (`§13`).
 
 pub mod slash;
+#[cfg(test)]
+mod snapshots;
 pub mod splash;
 pub mod state;
 pub mod terminal;
