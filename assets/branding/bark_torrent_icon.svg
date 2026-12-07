@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-label="Bark Torrent App Icon">
+  <!-- Rounded navy tile (#14203A) -->
+  <rect x="16" y="16" width="480" height="480" rx="104" fill="#14203A"/>
+  <!-- Subtle inner border -->
+  <rect x="24" y="24" width="464" height="464" rx="96" fill="none" stroke="#3A4A6B" stroke-width="4"/>
+
+  <!-- Dog head silhouette -->
+  <!-- Left ear (dark orange #C4601A) -->
+  <path d="M132 196 L104 96 C98 76 118 64 134 76 L204 134 Z" fill="#C4601A"/>
+  <!-- Right ear (dark orange #C4601A) -->
+  <path d="M380 196 L408 96 C414 76 394 64 378 76 L308 134 Z" fill="#C4601A"/>
+
+  <!-- Main head (orange #EE8A2B) -->
+  <path d="M128 206 C128 134 184 96 256 96 C328 96 384 134 384 206 C384 286 332 344 256 344 C180 344 128 286 128 206 Z" fill="#EE8A2B"/>
+
+  <!-- Snout (cream #FFE0B8) -->
+  <ellipse cx="256" cy="274" rx="82" ry="58" fill="#FFE0B8"/>
+
+  <!-- Eyes (navy #14203A) -->
+  <circle cx="204" cy="196" r="16" fill="#14203A"/>
+  <circle cx="308" cy="196" r="16" fill="#14203A"/>
+  <!-- Eye highlights -->
+  <circle cx="209" cy="191" r="5" fill="#FFE0B8"/>
+  <circle cx="313" cy="191" r="5" fill="#FFE0B8"/>
+
+  <!-- Nose (navy #14203A) -->
+  <path d="M232 246 C232 234 280 234 280 246 C280 262 264 274 256 274 C248 274 232 262 232 246 Z" fill="#14203A"/>
+  <!-- Mouth -->
+  <path d="M256 274 L256 292 M234 294 Q256 312 278 294" fill="none" stroke="#14203A" stroke-width="8" stroke-linecap="round"/>
+
+  <!-- Download badge / arrow at bottom -->
+  <circle cx="256" cy="404" r="54" fill="#EE8A2B" stroke="#14203A" stroke-width="10"/>
+  <path d="M256 374 L256 422 M234 404 L256 426 L278 404" fill="none" stroke="#14203A" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

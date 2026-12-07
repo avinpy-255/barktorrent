@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="240" viewBox="0 0 1024 240" role="img" aria-label="Bark Torrent Logo">
+  <!-- Background transparent; emblem on left -->
+  <g transform="translate(20, 20) scale(0.390625)">
+    <rect x="16" y="16" width="480" height="480" rx="104" fill="#14203A"/>
+    <rect x="24" y="24" width="464" height="464" rx="96" fill="none" stroke="#3A4A6B" stroke-width="4"/>
+    <path d="M132 196 L104 96 C98 76 118 64 134 76 L204 134 Z" fill="#C4601A"/>
+    <path d="M380 196 L408 96 C414 76 394 64 378 76 L308 134 Z" fill="#C4601A"/>
+    <path d="M128 206 C128 134 184 96 256 96 C328 96 384 134 384 206 C384 286 332 344 256 344 C180 344 128 286 128 206 Z" fill="#EE8A2B"/>
+    <ellipse cx="256" cy="274" rx="82" ry="58" fill="#FFE0B8"/>
+    <circle cx="204" cy="196" r="16" fill="#14203A"/>
+    <circle cx="308" cy="196" r="16" fill="#14203A"/>
+    <circle cx="209" cy="191" r="5" fill="#FFE0B8"/>
+    <circle cx="313" cy="191" r="5" fill="#FFE0B8"/>
+    <path d="M232 246 C232 234 280 234 280 246 C280 262 264 274 256 274 C248 274 232 262 232 246 Z" fill="#14203A"/>
+    <path d="M256 274 L256 292 M234 294 Q256 312 278 294" fill="none" stroke="#14203A" stroke-width="8" stroke-linecap="round"/>
+    <circle cx="256" cy="404" r="54" fill="#EE8A2B" stroke="#14203A" stroke-width="10"/>
+    <path d="M256 374 L256 422 M234 404 L256 426 L278 404" fill="none" stroke="#14203A" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+
+  <!-- Outlined geometric vector wordmark: BARK (orange #EE8A2B) TORRENT (navy #14203A) -->
+  <g fill="none" stroke-width="14" stroke-linecap="round" stroke-linejoin="round">
+    <!-- B -->
+    <path d="M262 64 L262 136 M262 64 L296 64 C312 64 316 98 296 98 L262 98 M262 98 L300 98 C318 98 318 136 298 136 L262 136" stroke="#EE8A2B"/>
+    <!-- A -->
+    <path d="M336 136 L360 64 L384 136 M344 114 L376 114" stroke="#EE8A2B"/>
+    <!-- R -->
+    <path d="M408 136 L408 64 L442 64 C460 64 460 100 442 100 L408 100 M436 100 L458 136" stroke="#EE8A2B"/>
+    <!-- K -->
+    <path d="M484 64 L484 136 M524 64 L486 100 L526 136" stroke="#EE8A2B"/>
+
+    <!-- T -->
+    <path d="M562 64 L610 64 M586 64 L586 136" stroke="#14203A"/>
+    <!-- O -->
+    <rect x="626" y="64" width="44" height="72" rx="22" stroke="#14203A"/>
+    <!-- R -->
+    <path d="M692 136 L692 64 L724 64 C740 64 740 100 724 100 L692 100 M718 100 L738 136" stroke="#14203A"/>
+    <!-- R -->
+    <path d="M760 136 L760 64 L792 64 C808 64 808 100 792 100 L760 100 M786 100 L806 136" stroke="#14203A"/>
+    <!-- E -->
+    <path d="M862 64 L828 64 L828 136 L862 136 M828 98 L854 98" stroke="#14203A"/>
+    <!-- N -->
+    <path d="M882 136 L882 64 L922 136 L922 64" stroke="#14203A"/>
+    <!-- T -->
+    <path d="M942 64 L990 64 M966 64 L966 136" stroke="#14203A"/>
+  </g>
+
+  <!-- Tagline bar -->
+  <rect x="256" y="160" width="734" height="2" fill="#C4601A" opacity="0.4"/>
+  <!-- Vector-outlined minimal tagline pills -->
+  <g fill="#C4601A" font-family="system-ui, -apple-system, sans-serif" font-size="20" font-weight="600" letter-spacing="2">
+    <text x="258" y="192">LIGHTWEIGHT · FREE · OPEN-SOURCE BITTORRENT CLIENT</text>
+  </g>
+</svg>
