@@ -116,8 +116,7 @@ async fn run_daemon_with_session(session: Session, paths: AppPaths) -> Result<()
         shutdown_tx: rpc_shutdown_tx,
     });
 
-    #[cfg(unix)]
-    let ipc_handle = tokio::spawn(ipc::serve_unix(ctx, ipc_stop_rx));
+    let ipc_handle = tokio::spawn(ipc::serve_ipc(ctx, ipc_stop_rx));
 
     // Spawn config file watcher (500 ms debounce polling, §11.3).
     let cfg_watch_session = session.clone();
@@ -150,7 +149,6 @@ async fn run_daemon_with_session(session: Session, paths: AppPaths) -> Result<()
     info!("shutting down bark daemon");
     watch_handle.abort();
     let _ = ipc_stop_tx.send(());
-    #[cfg(unix)]
     let _ = ipc_handle.await;
 
     let _ = tokio::time::timeout(Duration::from_secs(3), session.shutdown()).await;
@@ -201,13 +199,19 @@ mod tests {
     #[tokio::test]
     async fn ipc_round_trip_with_fake_engine() {
         let tmp = tempfile::tempdir().unwrap();
+        #[cfg(windows)]
+        let socket_path =
+            std::path::PathBuf::from(format!(r"\\.\pipe\bark-test-{}", std::process::id()));
+        #[cfg(not(windows))]
+        let socket_path = tmp.path().join("bark.sock");
+
         let paths = AppPaths {
             config_file: tmp.path().join("config.toml"),
             data_dir: tmp.path().join("data"),
             log_dir: tmp.path().join("logs"),
             cache_dir: tmp.path().join("cache"),
             download_dir: tmp.path().join("downloads"),
-            socket_path: tmp.path().join("bark.sock"),
+            socket_path,
             pid_file: tmp.path().join("bark.pid"),
         };
         let mut cfg = Config::default();

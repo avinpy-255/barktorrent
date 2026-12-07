@@ -40,13 +40,25 @@ impl AppPaths {
             .filter(|v| !v.is_empty())
             .map(PathBuf::from)
         {
+            #[cfg(windows)]
+            let socket_path = {
+                let mut hash: u64 = 0xcbf29ce484222325;
+                for b in bark_home.to_string_lossy().as_bytes() {
+                    hash ^= u64::from(*b);
+                    hash = hash.wrapping_mul(0x100000001b3);
+                }
+                PathBuf::from(format!(r"\\.\pipe\bark-{hash:016x}"))
+            };
+            #[cfg(not(windows))]
+            let socket_path = bark_home.join("bark.sock");
+
             Self {
                 config_file: bark_home.join("config.toml"),
                 data_dir: bark_home.join("data"),
                 log_dir: bark_home.join("logs"),
                 cache_dir: bark_home.join("cache"),
                 download_dir: bark_home.join("downloads"),
-                socket_path: bark_home.join("bark.sock"),
+                socket_path,
                 pid_file: bark_home.join("bark.pid"),
             }
         } else {

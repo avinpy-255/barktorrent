@@ -7,7 +7,7 @@ use std::time::Instant;
 use serde::de::DeserializeOwned;
 use serde::Serialize;
 use serde_json::Value;
-use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncWrite, AsyncWriteExt, BufReader};
 use tokio::sync::{broadcast, mpsc, oneshot};
 use tracing::{debug, warn};
 
@@ -42,9 +42,23 @@ pub struct IpcServerContext {
     pub shutdown_tx: mpsc::Sender<()>,
 }
 
-/// Runs the local IPC listener until `shutdown_rx` signals.
+/// Runs the local IPC listener for the current platform until `shutdown_rx` signals.
+pub async fn serve_ipc(
+    ctx: Arc<IpcServerContext>,
+    shutdown_rx: oneshot::Receiver<()>,
+) -> Result<(), CoreError> {
+    #[cfg(unix)]
+    {
+        serve_unix(ctx, shutdown_rx).await
+    }
+    #[cfg(windows)]
+    {
+        serve_windows(ctx, shutdown_rx).await
+    }
+}
+
 #[cfg(unix)]
-pub async fn serve_unix(
+async fn serve_unix(
     ctx: Arc<IpcServerContext>,
     mut shutdown_rx: oneshot::Receiver<()>,
 ) -> Result<(), CoreError> {
@@ -96,9 +110,10 @@ pub async fn serve_unix(
                     }
                 }
 
+                let (r, w) = stream.into_split();
                 let conn_ctx = ctx.clone();
                 tokio::spawn(async move {
-                    if let Err(e) = handle_connection(stream, conn_ctx).await {
+                    if let Err(e) = handle_connection(r, w, conn_ctx).await {
                         debug!(error = %e, "IPC connection closed with error");
                     }
                 });
@@ -113,12 +128,60 @@ pub async fn serve_unix(
     Ok(())
 }
 
-#[cfg(unix)]
-async fn handle_connection(
-    stream: tokio::net::UnixStream,
+#[cfg(windows)]
+async fn serve_windows(
     ctx: Arc<IpcServerContext>,
+    mut shutdown_rx: oneshot::Receiver<()>,
 ) -> Result<(), CoreError> {
-    let (read_half, write_half) = stream.into_split();
+    use tokio::net::windows::named_pipe::ServerOptions;
+
+    let pipe_name = ctx.socket_path.to_string_lossy().into_owned();
+    let mut server = ServerOptions::new()
+        .first_pipe_instance(true)
+        .reject_remote_clients(true)
+        .create(&pipe_name)?;
+
+    debug!(pipe = %pipe_name, "Windows named pipe IPC server listening");
+
+    loop {
+        tokio::select! {
+            _ = &mut shutdown_rx => {
+                debug!("IPC named pipe listener stopping");
+                break;
+            }
+            res = server.connect() => {
+                if let Err(e) = res {
+                    warn!(error = %e, "named pipe connect error");
+                    continue;
+                }
+                let connected = server;
+                server = ServerOptions::new()
+                    .reject_remote_clients(true)
+                    .create(&pipe_name)?;
+
+                let (r, w) = tokio::io::split(connected);
+                let conn_ctx = ctx.clone();
+                tokio::spawn(async move {
+                    if let Err(e) = handle_connection(r, w, conn_ctx).await {
+                        debug!(error = %e, "IPC connection closed with error");
+                    }
+                });
+            }
+        }
+    }
+
+    Ok(())
+}
+
+async fn handle_connection<R, W>(
+    read_half: R,
+    write_half: W,
+    ctx: Arc<IpcServerContext>,
+) -> Result<(), CoreError>
+where
+    R: AsyncRead + Unpin + Send + 'static,
+    W: AsyncWrite + Unpin + Send + 'static,
+{
     let mut reader = BufReader::new(read_half);
     let (out_tx, mut out_rx) = mpsc::channel::<String>(256);
 
@@ -629,37 +692,65 @@ fn to_json_val<T: Serialize>(v: T) -> Result<Value, JsonRpcError> {
     })
 }
 
-/// Async JSON-RPC client for talking to `bark daemon` over the local socket.
-#[cfg(unix)]
+/// Async JSON-RPC client for talking to `bark daemon` over the local socket or named pipe.
 pub struct IpcClient {
-    reader: BufReader<tokio::net::unix::OwnedReadHalf>,
-    writer: tokio::net::unix::OwnedWriteHalf,
+    reader: BufReader<Box<dyn AsyncRead + Send + Unpin>>,
+    writer: Box<dyn AsyncWrite + Send + Unpin>,
     next_id: u64,
     daemon_info: HelloResult,
 }
 
-#[cfg(unix)]
 impl IpcClient {
     /// Connects to `socket_path` and completes the `hello` handshake.
     pub async fn connect(socket_path: &Path, client_name: &str) -> Result<Self, IpcClientError> {
-        let stream = tokio::net::UnixStream::connect(socket_path)
-            .await
-            .map_err(|e| IpcClientError {
-                code: ErrorCode::DaemonUnavailable,
-                message: format!(
-                    "could not connect to daemon at {}: {e}",
-                    socket_path.display()
-                ),
-                hint: Some(
-                    "Start the daemon with `bark daemon start` or omit `--no-autostart`."
-                        .to_owned(),
-                ),
-            })?;
+        #[cfg(unix)]
+        let (reader_box, writer_box): (
+            Box<dyn AsyncRead + Send + Unpin>,
+            Box<dyn AsyncWrite + Send + Unpin>,
+        ) = {
+            let stream = tokio::net::UnixStream::connect(socket_path)
+                .await
+                .map_err(|e| IpcClientError {
+                    code: ErrorCode::DaemonUnavailable,
+                    message: format!(
+                        "could not connect to daemon at {}: {e}",
+                        socket_path.display()
+                    ),
+                    hint: Some(
+                        "Start the daemon with `bark daemon start` or omit `--no-autostart`."
+                            .to_owned(),
+                    ),
+                })?;
+            let (r, w) = stream.into_split();
+            (Box::new(r), Box::new(w))
+        };
 
-        let (r, w) = stream.into_split();
+        #[cfg(windows)]
+        let (reader_box, writer_box): (
+            Box<dyn AsyncRead + Send + Unpin>,
+            Box<dyn AsyncWrite + Send + Unpin>,
+        ) = {
+            use tokio::net::windows::named_pipe::ClientOptions;
+            let pipe = ClientOptions::new()
+                .open(socket_path)
+                .map_err(|e| IpcClientError {
+                    code: ErrorCode::DaemonUnavailable,
+                    message: format!(
+                        "could not connect to daemon pipe at {}: {e}",
+                        socket_path.display()
+                    ),
+                    hint: Some(
+                        "Start the daemon with `bark daemon start` or omit `--no-autostart`."
+                            .to_owned(),
+                    ),
+                })?;
+            let (r, w) = tokio::io::split(pipe);
+            (Box::new(r), Box::new(w))
+        };
+
         let mut client = Self {
-            reader: BufReader::new(r),
-            writer: w,
+            reader: BufReader::new(reader_box),
+            writer: writer_box,
             next_id: 1,
             daemon_info: HelloResult {
                 daemon_version: String::new(),
