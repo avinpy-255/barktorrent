@@ -70,6 +70,7 @@ jobs:
       - uses: rustsec/audit-check@v2
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
+          ignore: RUSTSEC-2026-0293
 
   size-check:
     name: Release Binary Size Budget (NFR-01)

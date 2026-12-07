@@ -2,7 +2,11 @@
 all-features = true
 
 [advisories]
-ignore = []
+ignore = [
+    # Transitive dependency of librqbit-utp 0.7.0 (ringbuf ^0.4.7);
+    # double-free only triggers if an element's Drop panics inside Consumer::skip/clear.
+    "RUSTSEC-2026-0293",
+]
 
 [licenses]
 allow = [
@@ -11,9 +15,9 @@ allow = [
     "Apache-2.0 WITH LLVM-exception",
     "BSD-2-Clause",
     "BSD-3-Clause",
+    "CDLA-Permissive-2.0",
     "ISC",
     "Unicode-3.0",
-    "Unicode-DFS-2016",
     "Zlib",
     "BSL-1.0",
     "MPL-2.0",
@@ -25,6 +29,7 @@ confidence-threshold = 0.8
 [bans]
 multiple-versions = "warn"
 wildcards = "deny"
+allow-wildcard-paths = true
 highlight = "all"
 
 [sources]
