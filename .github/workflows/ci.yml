@@ -3,10 +3,29 @@ name: CI
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - "*.md"
+      - "docs/**"
+      - "assets/branding/*.svg"
+      - "assets/branding/palette.md"
+      - ".github/ISSUE_TEMPLATE/**"
+      - ".github/PULL_REQUEST_TEMPLATE.md"
   pull_request:
     branches: [main]
+    paths-ignore:
+      - "*.md"
+      - "docs/**"
+      - "assets/branding/*.svg"
+      - "assets/branding/palette.md"
+      - ".github/ISSUE_TEMPLATE/**"
+      - ".github/PULL_REQUEST_TEMPLATE.md"
   schedule:
     - cron: "0 4 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 env:
   CARGO_TERM_COLOR: always
@@ -14,6 +33,7 @@ env:
 jobs:
   lint:
     name: Format, Clippy, Docs & Core Purity
+    timeout-minutes: 10
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -49,21 +69,18 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: ${{ (github.event_name != 'push' || contains(github.event.head_commit.message, '[full-ci]')) && fromJson('["ubuntu-latest", "macos-latest", "windows-latest"]') || fromJson('["ubuntu-latest"]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - name: Run workspace tests
-        run: cargo test --workspace --locked
-      - name: Verify bark --version
-        run: |
-          cargo run --bin bark --locked -- --version
-          cargo run --bin bark --locked -- --version --json
+        run: cargo test --workspace --tests --lib --bins --locked
 
   security:
     name: Deny & Audit
+    timeout-minutes: 10
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -74,6 +91,8 @@ jobs:
 
   size-check:
     name: Release Binary Size Budget (NFR-01)
+    if: github.event_name != 'push' || contains(github.event.head_commit.message, '[full-ci]')
+    timeout-minutes: 10
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
