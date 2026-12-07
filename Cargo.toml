@@ -15,6 +15,7 @@ rust-version = "1.85"
 license = "MIT OR Apache-2.0"
 authors = ["Bark Torrent Contributors"]
 description = "Lightweight, free, open-source BitTorrent client"
+repository = "https://github.com/avinpy-255/barktorrent"
 
 [workspace.dependencies]
 bark-proto = { path = "crates/proto" }
@@ -22,10 +23,26 @@ bark-core = { path = "crates/core" }
 bark-daemon = { path = "crates/daemon" }
 bark-webui = { path = "crates/webui" }
 
+async-trait = "0.1"
+base64 = "0.22"
 clap = { version = "4.5", features = ["derive", "env"] }
+clap_complete = "4.5"
+directories = "6.0"
+hex = "0.4"
+indicatif = "0.17"
+librqbit = { version = "9.1.0", default-features = false, features = ["default-tls"] }
+rusqlite = { version = "0.35", features = ["bundled"] }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
+tempfile = "3.19"
 thiserror = "2.0"
+time = { version = "0.3", features = ["formatting", "parsing", "serde"] }
+tokio = { version = "1.44", features = ["full"] }
+toml = "0.8"
+toml_edit = "0.22"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt", "json"] }
+url = { version = "2.5", features = ["serde"] }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

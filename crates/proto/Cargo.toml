@@ -11,6 +11,7 @@ description = "Shared wire protocol and serialization types for Bark Torrent"
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
+time.workspace = true
 
 [lints]
 workspace = true
