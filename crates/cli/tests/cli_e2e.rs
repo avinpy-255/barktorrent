@@ -23,7 +23,7 @@ fn write_offline_config(bark_home: &Path) {
          dht = false\n\
          lsd = false\n\
          utp = false\n",
-        dl.display()
+        dl.to_string_lossy().replace('\\', "/")
     );
     std::fs::write(bark_home.join("config.toml"), cfg).unwrap();
 }
