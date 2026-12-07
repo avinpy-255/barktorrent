@@ -7,8 +7,11 @@
 #![deny(missing_docs)]
 
 pub mod config;
+pub mod engine_librqbit;
+pub mod fake_engine;
 pub mod paths;
 pub mod sanitize;
+pub mod session;
 pub mod store;
 pub mod types;
 pub mod units;
@@ -16,10 +19,13 @@ pub mod units;
 use thiserror::Error;
 
 pub use config::{Config, ConfigSetOutcome, LoadedConfig};
+pub use engine_librqbit::LibrqbitEngine;
+pub use fake_engine::FakeEngine;
 pub use paths::{expand_tilde, shorten_home, AppPaths};
 pub use sanitize::{
     check_allowed_root, sanitize_relative_path, validate_file_count, validate_torrent_bytes_len,
 };
+pub use session::Session;
 pub use store::{NewStoredTorrent, Store, StoredTorrent};
 pub use types::{
     AddOptions, AddOutcome, DynEngine, Engine, EngineAddRequest, EngineAddResult,
