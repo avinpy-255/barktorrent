@@ -42,7 +42,7 @@ tempfile = "3.19"
 thiserror = "2.0"
 time = { version = "0.3", features = ["formatting", "parsing", "serde"] }
 tokio = { version = "1.44", features = ["full"] }
-toml = "0.8"
+toml = "1.2"
 toml_edit = "0.22"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt", "json"] }
