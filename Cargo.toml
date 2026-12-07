@@ -17,10 +17,10 @@ authors = ["Bark Torrent Contributors"]
 repository = "https://github.com/avinpy-255/barktorrent"
 
 [workspace.dependencies]
-bark-proto = { path = "crates/proto" }
-bark-core = { path = "crates/core" }
-bark-daemon = { path = "crates/daemon" }
-bark-webui = { path = "crates/webui" }
+bark-proto = { version = "0.1.0", path = "crates/proto" }
+bark-core = { version = "0.1.0", path = "crates/core" }
+bark-daemon = { version = "0.1.0", path = "crates/daemon" }
+bark-webui = { version = "0.1.0", path = "crates/webui" }
 
 async-trait = "0.1"
 base64 = "0.23"
