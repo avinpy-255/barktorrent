@@ -471,6 +471,42 @@ impl Backend {
             }
         }
     }
+
+    pub async fn config_set(
+        &mut self,
+        key: &str,
+        value: &str,
+        config_path: &Path,
+    ) -> Result<bool, CliError> {
+        match self {
+            Self::Daemon(c) => {
+                let res: serde_json::Value = c
+                    .call(
+                        "config.set",
+                        serde_json::json!({ "key": key, "value": value }),
+                    )
+                    .await
+                    .map_err(CliError::from_ipc)?;
+                Ok(res
+                    .get("restart_required")
+                    .and_then(serde_json::Value::as_bool)
+                    .unwrap_or(false))
+            }
+            Self::Embedded { session, .. } => {
+                let outcome = bark_core::config::set_config_key(config_path, key, value)
+                    .map_err(CliError::from_core)?;
+                let _ = session.reload_config_from_disk().await;
+                Ok(outcome.restart_required)
+            }
+        }
+    }
+
+    pub async fn daemon_shutdown(&mut self) -> Result<(), CliError> {
+        match self {
+            Self::Daemon(c) => c.daemon_shutdown().await.map_err(CliError::from_ipc),
+            Self::Embedded { .. } => Ok(()),
+        }
+    }
 }
 
 /// Polls `socket_path` until a `hello` handshake succeeds or `timeout` elapses.

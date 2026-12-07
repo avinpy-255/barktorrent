@@ -7,16 +7,17 @@
 mod client;
 mod commands;
 mod output;
+mod tui;
 #[cfg(windows)]
 mod win_spawn;
 
-use std::io::Read;
+use std::io::{IsTerminal, Read};
 use std::path::Path;
 use std::process::ExitCode;
 use std::time::Duration;
 
 use bark_core::config::{set_config_key, unset_config_key};
-use bark_core::{parse_rate, shorten_home, AppPaths, Config, CoreError, DEFAULT_ENGINE_NAME};
+use bark_core::{parse_rate, AppPaths, Config, CoreError, DEFAULT_ENGINE_NAME};
 use bark_daemon::ipc::IpcClient;
 use bark_daemon::service::{install_service, uninstall_service};
 use bark_proto::{
@@ -205,10 +206,6 @@ async fn run(cli: Cli) -> u8 {
         config.unit_system(),
     );
 
-    if cli.splash && cli.command.is_none() {
-        print_ascii_splash();
-    }
-
     match dispatch(cli, paths, config, out).await {
         Ok(code) => code,
         Err(err) => {
@@ -230,7 +227,20 @@ async fn dispatch(
     out: OutputContext,
 ) -> Result<u8, CliError> {
     let Some(command) = cli.command else {
-        // M1 default: print `bark list` and a hint (full interactive TUI arrives in M2).
+        if std::io::stdout().is_terminal() && !cli.json && !cli.plain {
+            return tui::run_tui(
+                &paths,
+                &config,
+                cli.embedded,
+                cli.no_autostart,
+                cli.config.as_deref(),
+                cli.socket.as_deref(),
+                cli.splash,
+            )
+            .await;
+        }
+
+        // Non-TTY `bark` prints `bark list` and a hint (§12.1).
         let mut backend = Backend::connect(
             &paths,
             &config,
@@ -245,7 +255,7 @@ async fn dispatch(
         out.print_list(&torrents);
         if !out.json && !out.quiet {
             eprintln!(
-                "hint: interactive TUI arrives in M2; use `bark --help` for scriptable commands"
+                "hint: run `bark` in a terminal for interactive TUI, or `bark --help` for commands"
             );
         }
         return Ok(0);
@@ -1325,16 +1335,6 @@ fn redact_home(input: &str) -> String {
         }
     }
     input.to_owned()
-}
-
-fn print_ascii_splash() {
-    let banner = include_str!("../../../assets/branding/bark_torrent_dog_ascii.txt");
-    eprintln!("{banner}");
-    eprintln!(
-        "Bark Torrent v{} — {}\n",
-        env!("CARGO_PKG_VERSION"),
-        shorten_home(&std::env::current_dir().unwrap_or_default())
-    );
 }
 
 #[cfg(test)]
