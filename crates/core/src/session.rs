@@ -25,7 +25,7 @@ use crate::{
 const EVENT_CHANNEL_CAPACITY: usize = 1024;
 const TICK_INTERVAL: Duration = Duration::from_millis(500);
 
-/// Public handle to the running [`SessionActor`] (`§6.2`).
+/// Public handle to the running session actor (`§6.2`).
 #[derive(Clone)]
 pub struct Session {
     tx: mpsc::Sender<ActorCmd>,
@@ -157,7 +157,7 @@ impl Session {
         Self::open_with_engine(cfg, paths, engine).await
     }
 
-    /// Opens a session using a caller-supplied [`Engine`] (for example `FakeEngine` in tests).
+    /// Opens a session using a caller-supplied [`crate::Engine`] (for example `FakeEngine` in tests).
     ///
     /// # Errors
     ///
