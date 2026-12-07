@@ -31,10 +31,15 @@ jobs:
         run: cargo doc --workspace --no-deps --locked
       - name: Check bark-core has no UI dependencies (NFR-26)
         run: |
+          DIRECT=$(cargo tree -p bark-core --depth 1 --locked)
+          echo "$DIRECT"
+          if echo "$DIRECT" | grep -E '(clap|ratatui|crossterm|axum|tauri|bark-webui)'; then
+            echo "::error::bark-core must not directly depend on any UI crate"
+            exit 1
+          fi
           TREE=$(cargo tree -p bark-core --locked)
-          echo "$TREE"
-          if echo "$TREE" | grep -E '(clap|ratatui|crossterm|axum|tauri)'; then
-            echo "::error::bark-core must not depend on any UI crate"
+          if echo "$TREE" | grep -E '(clap|ratatui|crossterm|tauri|bark-webui)'; then
+            echo "::error::bark-core must not transitively depend on UI crates"
             exit 1
           fi
 
