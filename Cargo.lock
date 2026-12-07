@@ -352,16 +352,11 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror 2.0.21",
- "time",
 ]
 
 [[package]]
 name = "bark-webui"
 version = "0.1.0"
-dependencies = [
- "bark-core",
- "bark-proto",
-]
 
 [[package]]
 name = "base64"
