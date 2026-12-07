@@ -43,7 +43,7 @@ thiserror = "2.0"
 time = { version = "0.3", features = ["formatting", "parsing", "serde"] }
 tokio = { version = "1.44", features = ["full"] }
 toml = "0.8"
-toml_edit = "0.22"
+toml_edit = "0.25"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt", "json"] }
 tui-textarea = "0.7"
