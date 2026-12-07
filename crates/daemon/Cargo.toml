@@ -15,6 +15,16 @@ webui = ["dep:bark-webui"]
 bark-core.workspace = true
 bark-proto.workspace = true
 bark-webui = { workspace = true, optional = true }
+base64.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+time.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+url.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
 
 [lints]
 workspace = true

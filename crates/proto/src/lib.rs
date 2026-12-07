@@ -481,14 +481,51 @@ pub struct TrackerInfo {
 /// Detailed torrent inspection payload (`bark info`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct TorrentDetails {
-    /// Summary fields.
-    #[serde(flatten)]
-    pub summary: TorrentSummary,
+    /// Numeric torrent ID.
+    pub id: TorrentId,
+    /// Hex-encoded info hash.
+    pub info_hash: String,
+    /// Display name.
+    pub name: String,
+    /// Current lifecycle state.
+    pub state: TorrentState,
+    /// Completion progress (`0.0`..=`1.0`).
+    pub progress: f32,
+    /// Selected total size in bytes.
+    pub size: u64,
+    /// Downloaded bytes.
+    pub downloaded: u64,
+    /// Uploaded bytes.
+    pub uploaded: u64,
+    /// Download rate in bytes/sec.
+    pub down_rate: u64,
+    /// Upload rate in bytes/sec.
+    pub up_rate: u64,
+    /// Estimated time remaining in seconds.
+    pub eta: Option<u64>,
+    /// Share ratio (`uploaded / downloaded`).
+    pub ratio: f32,
+    /// Connected peer count.
+    pub peer_count: u32,
+    /// Connected seed count.
+    pub seeds: u32,
+    /// Attached labels.
+    pub labels: Vec<String>,
+    /// Optional category.
+    pub category: Option<String>,
+    /// Queue position (1-based).
+    pub queue_pos: u32,
+    /// Added timestamp (RFC 3339).
+    pub added_at: String,
+    /// Completion timestamp (RFC 3339), if completed.
+    pub completed_at: Option<String>,
+    /// Error message when `state == Error`.
+    pub error: Option<String>,
     /// Save path on disk.
     pub save_path: PathBuf,
     /// Piece length in bytes.
     pub piece_size: u64,
-    /// Total number of pieces.
+    /// Total piece count.
     pub pieces: u32,
     /// Whether BEP 27 private flag is set.
     pub private: bool,
