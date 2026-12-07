@@ -1,0 +1,25 @@
+# Rust / Cargo
+/target/
+**/*.rs.bk
+*.pdb
+
+# Node / Frontend (Phase 3+)
+node_modules/
+dist/
+.svelte-kit/
+
+# OS & Editors
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# Local state / test artifacts
+*.db
+*.db-wal
+*.db-shm
+*.log
+.bark-test-home/
