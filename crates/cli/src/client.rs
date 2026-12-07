@@ -508,6 +508,12 @@ pub fn spawn_detached_daemon(
         .ok();
 
     let mut cmd = std::process::Command::new(exe);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        // DETACHED_PROCESS (0x00000008) | CREATE_NO_WINDOW (0x08000000)
+        cmd.creation_flags(0x0000_0008 | 0x0800_0000);
+    }
     if let Some(cfg) = config_override {
         cmd.arg("--config").arg(cfg);
     }

@@ -731,19 +731,29 @@ impl IpcClient {
             Box<dyn AsyncWrite + Send + Unpin>,
         ) = {
             use tokio::net::windows::named_pipe::ClientOptions;
-            let pipe = ClientOptions::new()
-                .open(socket_path)
-                .map_err(|e| IpcClientError {
-                    code: ErrorCode::DaemonUnavailable,
-                    message: format!(
-                        "could not connect to daemon pipe at {}: {e}",
-                        socket_path.display()
-                    ),
-                    hint: Some(
-                        "Start the daemon with `bark daemon start` or omit `--no-autostart`."
-                            .to_owned(),
-                    ),
-                })?;
+            let mut attempts = 0u8;
+            let pipe = loop {
+                match ClientOptions::new().open(socket_path) {
+                    Ok(p) => break p,
+                    Err(e) if e.raw_os_error() == Some(231) && attempts < 25 => {
+                        attempts += 1;
+                        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+                    }
+                    Err(e) => {
+                        return Err(IpcClientError {
+                            code: ErrorCode::DaemonUnavailable,
+                            message: format!(
+                                "could not connect to daemon pipe at {}: {e}",
+                                socket_path.display()
+                            ),
+                            hint: Some(
+                                "Start the daemon with `bark daemon start` or omit `--no-autostart`."
+                                    .to_owned(),
+                            ),
+                        });
+                    }
+                }
+            };
             let (r, w) = tokio::io::split(pipe);
             (Box::new(r), Box::new(w))
         };
@@ -814,15 +824,21 @@ impl IpcClient {
             })?;
 
         let mut resp_line = String::new();
-        let n = self
-            .reader
-            .read_line(&mut resp_line)
-            .await
-            .map_err(|e| IpcClientError {
-                code: ErrorCode::DaemonUnavailable,
-                message: format!("IPC read error: {e}"),
-                hint: None,
-            })?;
+        let read_res = tokio::time::timeout(
+            std::time::Duration::from_secs(30),
+            self.reader.read_line(&mut resp_line),
+        )
+        .await
+        .map_err(|_| IpcClientError {
+            code: ErrorCode::DaemonUnavailable,
+            message: format!("IPC call `{method}` timed out after 30s"),
+            hint: None,
+        })?;
+        let n = read_res.map_err(|e| IpcClientError {
+            code: ErrorCode::DaemonUnavailable,
+            message: format!("IPC read error: {e}"),
+            hint: None,
+        })?;
         if n == 0 {
             return Err(IpcClientError {
                 code: ErrorCode::DaemonUnavailable,
