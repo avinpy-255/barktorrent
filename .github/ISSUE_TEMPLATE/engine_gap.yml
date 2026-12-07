@@ -1,0 +1,18 @@
+name: Engine Capability Gap
+description: Report a BitTorrent protocol or librqbit capability limitation
+labels: ["area/engine"]
+body:
+  - type: input
+    id: requirement
+    attributes:
+      label: Spec Requirement ID
+      placeholder: "e.g. FR-NET-05, FR-PRX-01"
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: Findings & proposed fallback
+      description: Describe what was observed in the engine and possible workarounds or upstream patches.
+    validations:
+      required: true

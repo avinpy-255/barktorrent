@@ -1,0 +1,85 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: "0 4 * * *"
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  lint:
+    name: Format, Clippy, Docs & Core Purity
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+      - name: Run Clippy
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: Build documentation
+        env:
+          RUSTDOCFLAGS: "-D warnings"
+        run: cargo doc --workspace --no-deps --locked
+      - name: Check bark-core has no UI dependencies (NFR-26)
+        run: |
+          TREE=$(cargo tree -p bark-core --locked)
+          echo "$TREE"
+          if echo "$TREE" | grep -E '(clap|ratatui|crossterm|axum|tauri)'; then
+            echo "::error::bark-core must not depend on any UI crate"
+            exit 1
+          fi
+
+  test:
+    name: Test (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Run workspace tests
+        run: cargo test --workspace --locked
+      - name: Verify bark --version
+        run: |
+          cargo run --bin bark --locked -- --version
+          cargo run --bin bark --locked -- --version --json
+
+  security:
+    name: Deny & Audit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: EmbarkStudios/cargo-deny-action@v2
+      - uses: rustsec/audit-check@v2
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+  size-check:
+    name: Release Binary Size Budget (NFR-01)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Build release binary
+        run: cargo build --release --locked --bin bark
+      - name: Check binary size <= 15 MiB
+        run: |
+          SIZE=$(stat -c%s target/release/bark)
+          echo "Release binary size: $SIZE bytes"
+          if [ "$SIZE" -gt 15728640 ]; then
+            echo "::error::Binary size ($SIZE bytes) exceeds 15 MiB budget"
+            exit 1
+          fi
